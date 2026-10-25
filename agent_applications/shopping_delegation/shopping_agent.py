@@ -140,7 +140,7 @@ class ShoppingAgent(NLIPServer):
                 PAYMENT_ENTITY, scope=session.id
             ).send(message)
         except SecurityBlockedError as error:
-            return f"A security check blocked the request before it was sent: {error.reason}."
+            return f"A security check at the shopping agent blocked the payment exchange: {error.reason}."
         except httpx.HTTPStatusError as error:
             status = error.response.status_code
             try:

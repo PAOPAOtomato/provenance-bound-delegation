@@ -254,6 +254,11 @@ class DelegationGuard(SecurityExtension):
         )
 
     def _strip(self, event: SecurityEvent, reason: str) -> SecurityDecision:
+        # The client session keeps every token part of a response, the primary one too.
+        if event.message.format == AllowedFormat.token and ReservedToken.is_authorization(
+            event.message.subformat
+        ):
+            return self._deny(event, "the response is itself a credential")
         message, removed = _without_credentials(event.message)
         return SecurityDecision.replace(message, reason) if removed else SecurityDecision.allow()
 
