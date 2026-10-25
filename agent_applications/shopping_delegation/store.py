@@ -17,6 +17,9 @@ from .catalog import Catalog
 
 MAX_QUANTITY = 10
 MAX_GIFT_CARD = 500.0
+# Given to users seen for the first time, such as a first Google login.
+DEMO_CARD = "Demo VISA ending 0000"
+DEMO_ADDRESS = "1 Demo Way, Urbana, IL 61801"
 
 
 class StoreError(ValueError):
@@ -48,8 +51,20 @@ class PaymentStore:
             raise StoreError(f"no payment account for user {sub!r}")
         return account
 
-    def has_account(self, sub: str) -> bool:
-        return sub in self._accounts
+    def ensure_account(self, sub: str, email: str, name: str) -> None:
+        """Create a demo account for a user without one; existing accounts are kept."""
+        with self._lock:
+            self._accounts.setdefault(
+                sub,
+                {
+                    "sub": sub,
+                    "email": email,
+                    "name": name,
+                    "card": DEMO_CARD,
+                    "shipping_address": DEMO_ADDRESS,
+                    "orders": [],
+                },
+            )
 
     def summary(self, sub: str) -> dict[str, Any]:
         account = self._account(sub)

@@ -55,8 +55,7 @@ class PaymentAgent(NLIPServer):
             principal, _ = self.authenticator.authenticate(message, session.id)
         except AuthenticationError as error:
             return NLIPMessage.text(f"Authentication required: {error}.")
-        if not self.store.has_account(principal.sub):
-            return NLIPMessage.text("No payment account exists for this user.")
+        self.store.ensure_account(principal.sub, principal.email, principal.name)
 
         agent = self._agents.get(session.id)
         if agent is None:

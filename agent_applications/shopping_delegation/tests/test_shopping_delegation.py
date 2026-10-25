@@ -26,6 +26,7 @@ from agent_applications.shopping_delegation.store import PaymentStore, StoreErro
 from nlip_sdk import NLIPMessage
 
 ALICE_SUB = "mock-alice-001"
+GOOGLE_ENV = "SHOPPING_TEST_GOOGLE_CLIENT_FILE"
 
 
 def make_config(tmp_path) -> dict[str, Any]:
@@ -35,11 +36,16 @@ def make_config(tmp_path) -> dict[str, Any]:
             "payment": {"endpoint": "http://payment.test/nlip", "model": "unused"},
         },
         "auth": {
-            "mode": "mock",
-            "issuer": "https://mock-idp.test",
-            "audience": "shopping-delegation",
-            "key_dir": str(tmp_path / "keys"),
-            "token_ttl_seconds": 600,
+            "trusted_issuers": ["mock", "google"],
+            "default_login": "mock",
+            "mock": {
+                "issuer": "https://mock-idp.test",
+                "audience": "shopping-delegation",
+                "key_dir": str(tmp_path / "keys"),
+                "token_ttl_seconds": 600,
+            },
+            # A test-only variable, so a developer's real Google setup is never read.
+            "google": {"client_file_env": GOOGLE_ENV},
         },
         "data": {
             "catalog": str(APP_DIR / "data" / "catalog.json"),
@@ -123,9 +129,9 @@ def test_mock_login_tokens_verify_and_bad_tokens_are_rejected(tmp_path) -> None:
 
     key_dir = tmp_path / "keys"
     other_audience = IdentityVerifier(
-        issuer="https://mock-idp.test",
+        issuers=("https://mock-idp.test",),
         audience="another-app",
-        public_key_loader=lambda: read_public_key(key_dir),
+        key_resolver=lambda token: read_public_key(key_dir),
     )
     with pytest.raises(AuthenticationError):
         other_audience.verify(token)

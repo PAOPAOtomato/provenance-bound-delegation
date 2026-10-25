@@ -24,12 +24,24 @@ ingress = []
 egress = []
 
 [auth]
-# "mock" signs ID tokens locally; Google login is added in milestone M3.
-mode = "mock"
+# Identity providers whose ID tokens the agents accept. "mock" works offline;
+# "google" also needs the environment variable named in [auth.google].
+trusted_issuers = ["mock", "google"]
+# Login method the user client uses when --login is not given.
+default_login = "mock"
+
+[auth.mock]
 issuer = "https://mock-idp.shopping-delegation.local"
 audience = "shopping-delegation"
+# The signing key pair is generated here on the first mock login (git-ignored).
 key_dir = ".mock_idp"
 token_ttl_seconds = 3600
+
+[auth.google]
+# Environment variable holding the path to the Desktop OAuth client file from
+# Google Cloud Console. Keep that file outside the repository. The agents read
+# only its client ID; the user client also needs it for the sign-in exchange.
+client_file_env = "GOOGLE_OAUTH_CLIENT_FILE"
 
 [data]
 catalog = "data/catalog.json"

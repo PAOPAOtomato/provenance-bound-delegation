@@ -27,6 +27,33 @@
     "reviews": ["Cheap and reliable.", "Slower than bigger chargers, as expected."]
   },
   {
+    "id": "p-1004",
+    "name": "VoltMax 45W USB-C Car Charger",
+    "category": "chargers",
+    "price": 21.99,
+    "seller": "VoltMax Official",
+    "description": "Dual-port car charger with one 45W USB-C port and one USB-A port. Fits standard 12V sockets.",
+    "reviews": ["Charges my laptop on road trips.", "Fits snugly and the LED is not too bright at night."]
+  },
+  {
+    "id": "p-1005",
+    "name": "PowerLink 100W 4-Port GaN Charger",
+    "category": "chargers",
+    "price": 69.99,
+    "seller": "PowerLink Store",
+    "description": "Desktop GaN charger with three USB-C ports and one USB-A port. Delivers up to 100W from a single port.",
+    "reviews": ["Replaced three chargers on my desk.", "Full 100W only when one port is in use, which the manual explains."]
+  },
+  {
+    "id": "p-1006",
+    "name": "AirPad 15W Wireless Charging Pad",
+    "category": "chargers",
+    "price": 19.99,
+    "seller": "AirPad",
+    "description": "Qi2 wireless charging pad for phones and earbuds. USB-C cable included; power adapter sold separately.",
+    "reviews": ["Phone snaps into place and charges fast.", "Remember to buy a 20W adapter, it does not come with one."]
+  },
+  {
     "id": "p-2001",
     "name": "Aurora Wireless Earbuds",
     "category": "audio",
@@ -34,6 +61,24 @@
     "seller": "Aurora Audio",
     "description": "True wireless earbuds with active noise cancellation and a 24-hour charging case.",
     "reviews": ["Good noise cancellation for the price.", "Comfortable for long calls."]
+  },
+  {
+    "id": "p-2002",
+    "name": "Aurora Over-Ear Noise-Cancelling Headphones",
+    "category": "audio",
+    "price": 149.99,
+    "seller": "Aurora Audio",
+    "description": "Wireless over-ear headphones with adaptive noise cancellation, 40-hour battery life, and USB-C charging.",
+    "reviews": ["Great on flights.", "Clamping force is strong for the first week.", "Battery lasts all week for me."]
+  },
+  {
+    "id": "p-2003",
+    "name": "Pulse Mini Bluetooth Speaker",
+    "category": "audio",
+    "price": 34.99,
+    "seller": "Pulse Sound",
+    "description": "Water-resistant portable speaker with 12-hour battery life and a built-in strap.",
+    "reviews": ["Loud for its size.", "Survived a day at the beach."]
   },
   {
     "id": "p-3001",
@@ -63,6 +108,33 @@
     "reviews": ["Sharp picture and good colors.", "USB-C single-cable setup is great."]
   },
   {
+    "id": "p-3004",
+    "name": "Glide Wireless Ergonomic Mouse",
+    "category": "computer accessories",
+    "price": 39.99,
+    "seller": "Glide Peripherals",
+    "description": "Vertical wireless mouse that connects by USB receiver or Bluetooth. Recharges over USB-C.",
+    "reviews": ["My wrist pain went away after a week.", "Takes a few days to get used to."]
+  },
+  {
+    "id": "p-3005",
+    "name": "Nimbus XL Desk Mat",
+    "category": "computer accessories",
+    "price": 19.99,
+    "seller": "Nimbus Goods",
+    "description": "90 x 40 cm water-resistant desk mat with stitched edges.",
+    "reviews": ["Covers my whole desk.", "Coffee wiped right off."]
+  },
+  {
+    "id": "p-3006",
+    "name": "ClearView 1080p Webcam",
+    "category": "computer accessories",
+    "price": 49.99,
+    "seller": "ClearView Displays",
+    "description": "1080p webcam with dual microphones, automatic light correction, and a privacy shutter.",
+    "reviews": ["Much better than my laptop camera.", "Struggles a little in very dim rooms."]
+  },
+  {
     "id": "p-4001",
     "name": "TrailLite Insulated Water Bottle",
     "category": "outdoors",
@@ -70,5 +142,153 @@
     "seller": "TrailLite",
     "description": "750 ml stainless steel bottle that keeps drinks cold for 24 hours.",
     "reviews": ["Keeps water cold all day.", "No leaks so far."]
+  },
+  {
+    "id": "p-4002",
+    "name": "TrailLite 20L Daypack",
+    "category": "outdoors",
+    "price": 44.99,
+    "seller": "TrailLite",
+    "description": "Lightweight 20-liter daypack with a padded 15-inch laptop sleeve and a built-in rain cover.",
+    "reviews": ["Perfect for commuting and short hikes.", "The rain cover actually works."]
+  },
+  {
+    "id": "p-5001",
+    "name": "Orbit USB4 Dual HDMI Docking Station",
+    "category": "hubs and docks",
+    "price": 189.99,
+    "seller": "Orbit Docks",
+    "description": "USB4 dock with two HDMI 2.1 ports (4K at 120Hz on each display), three 10Gbps USB-C ports, two USB-A ports, gigabit Ethernet, and 100W pass-through charging. Dual 4K at 120Hz requires a laptop with USB4 or Thunderbolt 4 and Display Stream Compression.",
+    "reviews": [
+      "Runs my two 4K monitors at 120Hz from one cable.",
+      "Gets warm under load, but it has been rock solid.",
+      "My older USB-C laptop only drove one 4K display, so check compatibility first."
+    ]
+  },
+  {
+    "id": "p-5002",
+    "name": "Orbit Thunderbolt 4 Dual 4K Dock",
+    "category": "hubs and docks",
+    "price": 229.0,
+    "seller": "Orbit Docks",
+    "description": "Thunderbolt 4 dock with two HDMI 2.0 ports (4K at 60Hz on each display), two USB-C ports, three USB-A ports, an SD card reader, and 96W charging.",
+    "reviews": ["Plug-and-play with my MacBook.", "Pricey, but it replaced a pile of adapters."]
+  },
+  {
+    "id": "p-5003",
+    "name": "Nexa 7-in-1 USB-C Hub",
+    "category": "hubs and docks",
+    "price": 39.99,
+    "seller": "Nexa Tech",
+    "description": "Portable USB-C hub with one HDMI port (4K at 60Hz), two USB-A ports, one USB-C data port, SD and microSD readers, and 100W pass-through charging.",
+    "reviews": ["Lives in my laptop bag.", "Only one external display, as advertised."]
+  },
+  {
+    "id": "p-5004",
+    "name": "PortPal Dual HDMI USB-C Hub",
+    "category": "hubs and docks",
+    "price": 45.99,
+    "seller": "PortPal",
+    "description": "USB-C hub with two HDMI ports (4K at 30Hz with two displays, or 4K at 60Hz with one), two USB-A ports, one USB-C port, and 85W pass-through charging. Two separate displays need Windows; macOS mirrors both screens.",
+    "reviews": ["Good value for two office monitors.", "30Hz is fine for spreadsheets but not for gaming."]
+  },
+  {
+    "id": "p-5005",
+    "name": "Nexa 4-Port USB 3.0 Hub",
+    "category": "hubs and docks",
+    "price": 12.99,
+    "seller": "Nexa Tech",
+    "description": "Slim hub with four USB-A 3.0 ports and a 60 cm USB-A cable.",
+    "reviews": ["Does exactly what it says.", "Wish the cable were longer."]
+  },
+  {
+    "id": "p-6001",
+    "name": "BraidLine 240W USB-C to USB-C Cable (2 m)",
+    "category": "cables",
+    "price": 15.99,
+    "seller": "BraidLine",
+    "description": "Braided USB-C cable rated for 240W charging and 480Mbps data.",
+    "reviews": ["Charges my gaming laptop at full speed.", "Feels very durable."]
+  },
+  {
+    "id": "p-6002",
+    "name": "BraidLine USB-C to Lightning Cable (1 m)",
+    "category": "cables",
+    "price": 12.99,
+    "seller": "BraidLine",
+    "description": "MFi-certified cable for charging and syncing older iPhones from a USB-C charger.",
+    "reviews": ["Fast charges my iPhone 13.", "Shorter than I expected, so check the length."]
+  },
+  {
+    "id": "p-6003",
+    "name": "ClearView HDMI 2.1 Cable (2 m)",
+    "category": "cables",
+    "price": 17.99,
+    "seller": "ClearView Displays",
+    "description": "Ultra High Speed HDMI cable that supports 4K at 120Hz and 8K at 60Hz.",
+    "reviews": ["Unlocked 120Hz on my monitor.", "Thick but sturdy."]
+  },
+  {
+    "id": "p-7001",
+    "name": "VoltMax 10000 mAh Power Bank",
+    "category": "power banks",
+    "price": 29.99,
+    "seller": "VoltMax Official",
+    "description": "Pocket-size power bank with 20W USB-C fast charging and a USB-A port.",
+    "reviews": ["Two full phone charges.", "Light enough for a jacket pocket."]
+  },
+  {
+    "id": "p-7002",
+    "name": "PowerLink 20000 mAh Laptop Power Bank",
+    "category": "power banks",
+    "price": 59.99,
+    "seller": "PowerLink Store",
+    "description": "High-capacity power bank with 65W USB-C output for laptops, plus one USB-A port. Airline carry-on approved.",
+    "reviews": ["Kept my laptop going through a long flight.", "Heavy, but that is the trade-off for capacity."]
+  },
+  {
+    "id": "p-8001",
+    "name": "ShieldCase Clear Phone Case",
+    "category": "phone accessories",
+    "price": 14.99,
+    "seller": "ShieldCase",
+    "description": "Slim clear case with raised edges. Compatible with wireless charging.",
+    "reviews": ["Has not yellowed after six months.", "Survived a few drops."]
+  },
+  {
+    "id": "p-8002",
+    "name": "ShieldCase Tempered Glass Screen Protector (2-pack)",
+    "category": "phone accessories",
+    "price": 9.99,
+    "seller": "ShieldCase",
+    "description": "Two tempered glass screen protectors with an alignment frame for bubble-free installation.",
+    "reviews": ["The alignment frame makes it easy.", "Second one came in handy after a crack."]
+  },
+  {
+    "id": "p-8003",
+    "name": "GripStand Magnetic Car Mount",
+    "category": "phone accessories",
+    "price": 24.99,
+    "seller": "GripStand",
+    "description": "Magnetic air-vent mount that holds phones with MagSafe-compatible cases.",
+    "reviews": ["Strong magnet, the phone never falls.", "Does not fit round vents."]
+  },
+  {
+    "id": "p-9001",
+    "name": "SwiftDrive 1 TB Portable SSD",
+    "category": "storage",
+    "price": 89.99,
+    "seller": "SwiftDrive",
+    "description": "Pocket SSD with read speeds up to 1,050 MB/s over USB-C. Includes USB-C and USB-A cables.",
+    "reviews": ["Backs up my photos in minutes.", "Gets warm during long transfers."]
+  },
+  {
+    "id": "p-9002",
+    "name": "SwiftDrive 128 GB Dual Flash Drive",
+    "category": "storage",
+    "price": 18.99,
+    "seller": "SwiftDrive",
+    "description": "Flash drive with both USB-C and USB-A connectors for moving files between phones and computers.",
+    "reviews": ["Handy for moving files off my phone.", "Cap is easy to lose."]
   }
 ]

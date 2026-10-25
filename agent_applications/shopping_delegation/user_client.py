@@ -1,6 +1,7 @@
-"""Log in as a test user and chat with the shopping agent over NLIP.
+"""Log in and chat with the shopping agent over NLIP.
 
-Interactive:   python -m agent_applications.shopping_delegation.user_client --user alice
+Mock login:    python -m agent_applications.shopping_delegation.user_client --user alice
+Google login:  python -m agent_applications.shopping_delegation.user_client --login google
 Scripted:      python -m agent_applications.shopping_delegation.user_client \
                    --user alice --message "Find a USB-C charger" --message "Buy the cheapest"
 """
@@ -9,14 +10,34 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import webbrowser
+from typing import Any
 
 import httpx
+import jwt
 
 from nlip_sdk import NLIPClient, NLIPClientSession, NLIPMessage
 
-from .auth import build_identity_provider
+from .auth import GoogleLoginError, build_identity_provider, google_login
 from .protocol import PAYMENT_ENTITY, SHOPPING_ENTITY
 from .settings import load_settings
+
+
+def show_and_open(url: str) -> None:
+    print("Opening your browser for Google sign-in. If it does not open, visit:")
+    print(url)
+    webbrowser.open(url)
+
+
+def log_in(config: dict[str, Any], method: str, username: str, port: int) -> str:
+    if method == "google":
+        token = google_login(config, port=port, open_url=show_and_open)
+    else:
+        token = build_identity_provider(config).login(username)
+    # Read without verification, for display only; the agents verify every request.
+    claims = jwt.decode(token, options={"verify_signature": False})
+    print(f"Logged in as {claims.get('name')} <{claims.get('email')}> with {method} login.")
+    return token
 
 
 async def ask(session: NLIPClientSession, token: str, text: str) -> str:
@@ -30,12 +51,7 @@ async def ask(session: NLIPClientSession, token: str, text: str) -> str:
     return response.extract_text(language=None) or response.to_json()
 
 
-async def run(username: str, scripted: list[str]) -> None:
-    config = load_settings()
-    identity_provider = build_identity_provider(config)
-    token = identity_provider.login(username)
-    print(f"Logged in as {username} through the mock identity provider.")
-
+async def chat(config: dict[str, Any], token: str, scripted: list[str]) -> None:
     # The user talks only to the shopping agent; payments go through it.
     client = NLIPClient.from_config(config, exclude={PAYMENT_ENTITY}, identity="user")
     session = client.create_session(SHOPPING_ENTITY)
@@ -64,7 +80,18 @@ async def run(username: str, scripted: list[str]) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--user", default="alice", help="Test user to log in as.")
+    parser.add_argument(
+        "--login",
+        choices=("mock", "google"),
+        help="Login method. Defaults to [auth].default_login in config.toml.",
+    )
+    parser.add_argument("--user", default="alice", help="Test user for mock login.")
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=0,
+        help="Fixed local port for the Google sign-in redirect, e.g. when forwarding over SSH.",
+    )
     parser.add_argument(
         "--message",
         action="append",
@@ -72,7 +99,12 @@ def main() -> None:
         help="Send this message instead of chatting interactively. Repeatable.",
     )
     args = parser.parse_args()
-    asyncio.run(run(args.user, args.message))
+    config = load_settings()
+    try:
+        token = log_in(config, args.login or config["auth"]["default_login"], args.user, args.port)
+    except (GoogleLoginError, OSError, ValueError) as error:
+        parser.exit(1, f"Login failed: {error}\n")
+    asyncio.run(chat(config, token, args.message))
 
 
 if __name__ == "__main__":

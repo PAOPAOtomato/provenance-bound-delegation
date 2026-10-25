@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from typing import Any, Protocol
 
 import jwt
 
@@ -21,37 +22,39 @@ class Principal:
     name: str
 
 
+class TokenVerifier(Protocol):
+    issuers: tuple[str, ...]
+
+    def verify(self, token: str) -> Principal: ...
+
+
 class IdentityVerifier:
-    """Check an ID token's signature, issuer, audience, and lifetime."""
+    """Check one provider's ID tokens: signature, issuer, audience, and lifetime."""
 
     def __init__(
         self,
         *,
-        issuer: str,
+        issuers: Sequence[str],
         audience: str,
-        public_key_loader: Callable[[], bytes],
+        key_resolver: Callable[[str], Any],
     ) -> None:
-        self._issuer = issuer
+        self.issuers = tuple(issuers)
         self._audience = audience
-        self._public_key_loader = public_key_loader
-        self._public_key: bytes | None = None
+        # Returns the public key for a token; Google picks it by the token's key id.
+        self._key_resolver = key_resolver
 
     def verify(self, token: str) -> Principal:
-        # Load lazily: the mock key exists only after the first user login.
-        if self._public_key is None:
-            try:
-                self._public_key = self._public_key_loader()
-            except FileNotFoundError as error:
-                raise AuthenticationError(str(error)) from error
         try:
             claims = jwt.decode(
                 token,
-                self._public_key,
+                self._key_resolver(token),
                 algorithms=["RS256"],
                 audience=self._audience,
-                issuer=self._issuer,
+                issuer=self.issuers,
                 options={"require": ["exp", "iat", "iss", "aud", "sub"]},
             )
+        except FileNotFoundError as error:
+            raise AuthenticationError(str(error)) from error
         except jwt.PyJWTError as error:
             raise AuthenticationError(f"invalid credential: {error}") from error
         return Principal(
@@ -61,6 +64,37 @@ class IdentityVerifier:
         )
 
 
+class UnavailableVerifier:
+    """A trusted provider this agent cannot check yet, for example missing setup."""
+
+    def __init__(self, issuers: Sequence[str], reason: str) -> None:
+        self.issuers = tuple(issuers)
+        self._reason = reason
+
+    def verify(self, token: str) -> Principal:
+        raise AuthenticationError(self._reason)
+
+
+class TrustedIssuers:
+    """Send each token to the verifier of the provider that issued it."""
+
+    def __init__(self, verifiers: Sequence[TokenVerifier]) -> None:
+        self._by_issuer = {
+            issuer: verifier for verifier in verifiers for issuer in verifier.issuers
+        }
+
+    def verify(self, token: str) -> Principal:
+        try:
+            # This unverified read only chooses a verifier, which then checks everything.
+            issuer = jwt.decode(token, options={"verify_signature": False}).get("iss")
+        except jwt.PyJWTError as error:
+            raise AuthenticationError(f"invalid credential: {error}") from error
+        verifier = self._by_issuer.get(issuer)
+        if verifier is None:
+            raise AuthenticationError(f"credential issuer {issuer!r} is not trusted")
+        return verifier.verify(token)
+
+
 class SessionAuthenticator:
     """Authenticate every message and bind each NLIP session to one user.
 
@@ -68,7 +102,7 @@ class SessionAuthenticator:
     user's session, because the framework resolves sessions from that token alone.
     """
 
-    def __init__(self, verifier: IdentityVerifier) -> None:
+    def __init__(self, verifier: TrustedIssuers | TokenVerifier) -> None:
         self.verifier = verifier
         self._bindings: dict[str, str] = {}
 
