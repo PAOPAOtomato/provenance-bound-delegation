@@ -2,3 +2,5 @@
 .mock_idp/
 # Payment ledger written while the agents run.
 runtime/
+# Delegation-guard signing keys, generated on the shopping agent's first delegation.
+.delegation_keys/

@@ -117,7 +117,7 @@ def create_agent(config: dict[str, Any] | None = None) -> PaymentAgent:
     )
     return PaymentAgent(
         config,
-        authenticator=build_authenticator(config),
+        authenticator=build_authenticator(config, PAYMENT_ENTITY),
         store=store,
         agent_factory=langchain_agent_factory(config["entities"][PAYMENT_ENTITY]),
     )
@@ -128,6 +128,7 @@ def main() -> None:
 
     config = load_settings()
     settings = config["entities"][PAYMENT_ENTITY]
+    print(f"Payment agent on port {settings['port']}, defense: {config['defense']}.", flush=True)
     uvicorn.run(create_agent(config).create_nlip_app(), host=settings["host"], port=settings["port"])
 
 

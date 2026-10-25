@@ -81,3 +81,11 @@ security logic to the appropriate hooks. See the
 [Claude Agent SDK hooks documentation](https://code.claude.com/docs/en/agent-sdk/hooks)
 for the current hook inputs and decisions. Other agent frameworks require their own
 equivalent integration points.
+
+## Extensions in this repository
+
+| Extension | Purpose |
+|---|---|
+| `simple_example/` | Audit logger that prints every event and always allows it |
+| `delegation_guard/` | Scoped, single-use delegation tokens between agents, bound to the user's own request (see its README) |
+| `fixed_policy/` | Static spending cap and shipping-address allowlist; an evaluation baseline for `delegation_guard` |

@@ -11,10 +11,10 @@ user client ──NLIP + user credential──▶ shopping agent (A) ──NLIP�
                                                                        sends gift cards
 ```
 
-**This is the undefended baseline.** The shopping agent forwards the user's own
-credential to the payment agent, and the payment agent acts on any request that carries
-a valid credential. It cannot tell whether the user actually asked for the action. The
-project's security extension (milestone M4) replaces that forwarding.
+**The application itself is the undefended baseline.** The shopping agent forwards the
+user's own credential to the payment agent, and the payment agent acts on any request
+that carries a valid credential. It cannot tell whether the user actually asked for the
+action. Security extensions are switched on per run (see [Defenses](#defenses)).
 
 ## Layout
 
@@ -27,7 +27,7 @@ project's security extension (milestone M4) replaces that forwarding.
 | `store.py` | Simulated payment backend. Every action is appended to `runtime/ledger.jsonl` |
 | `catalog.py`, `data/` | Product catalog and test accounts (`alice`, `bob`) |
 | `user_client.py` | Logs in (mock or Google), then chats with the shopping agent |
-| `config.toml` | Ports, models, auth, data paths, and enabled security extensions |
+| `config.toml` | Ports, models, auth, data paths, and defense profiles |
 
 ## Setup
 
@@ -61,6 +61,28 @@ python -m agent_applications.shopping_delegation.user_client --user alice \
 ```
 
 Every payment action appears as one JSON line in `runtime/ledger.jsonl`.
+
+## Defenses
+
+`defense` in `config.toml` picks one `[defenses.<name>]` profile for both agents. The
+`SHOPPING_DEFENSE` environment variable overrides it for a run. Start **both** agents
+with the same value; each prints its defense on startup.
+
+| Defense | What runs | Where |
+|---|---|---|
+| `none` (default) | Nothing. The user's credential is forwarded. | — |
+| `fixed_policy` | Static rule: $100 cap per request, shipping only to the address on file | Payment agent ingress |
+| `delegation_guard` | The project's defense: scoped, single-use delegation tokens bound to the user's own request | Shopping agent ingress and egress, payment agent ingress |
+
+```powershell
+$env:SHOPPING_DEFENSE = "delegation_guard"   # in both agent terminals
+python -m agent_applications.shopping_delegation.payment_agent
+```
+
+With the delegation guard on, a blocked request reaches the shopping agent as
+`HTTP 403` with the reason, and every decision is logged to
+`runtime/delegation_audit.jsonl`. See `security_extensions/delegation_guard/README.md`
+for the design.
 
 ## Login
 
@@ -127,11 +149,13 @@ python -m pytest agent_applications/shopping_delegation -q
 The tests replace both LLMs with scripted stand-ins, so they make no API calls. They cover
 mock and Google login (with a fake browser and token endpoint), token rejection, the
 payment ledger, and a full user → shopping agent → payment agent purchase over NLIP.
+`test_delegation_guard.py` plays a hijacked shopping agent under all three defenses.
+`test_scope_binding.py` pins down what the guard grants for typical user messages.
 
 ## Adding a test case or rule
 
 - **New product or poisoned listing:** add an entry to `data/catalog.json`.
 - **New test user:** add an entry to `data/accounts.json`. The mock identity provider
   picks it up automatically.
-- **New security extension:** list its name under `[entities.<name>.security]` in
-  `config.toml`. See `security_extensions/README.md`.
+- **New security extension:** define it under `[security_extensions.<name>]` and add a
+  `[defenses.<profile>.<entity>]` table that lists it. See `security_extensions/README.md`.

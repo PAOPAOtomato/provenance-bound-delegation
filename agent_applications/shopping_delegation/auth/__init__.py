@@ -9,7 +9,9 @@ from collections.abc import Callable
 from functools import cache
 from typing import Any
 
-from ..settings import resolve_path
+from security_extensions.delegation_guard import keys as delegation_keys
+
+from ..settings import load_settings, resolve_path
 from .google import GOOGLE_ISSUERS, GoogleLoginError, google_verifier, load_desktop_client, login
 from .mock_idp import MockIdentityProvider, read_public_key
 from .verify import (
@@ -32,6 +34,7 @@ __all__ = [
     "build_authenticator",
     "build_identity_provider",
     "google_login",
+    "user_verifier",
 ]
 
 
@@ -48,18 +51,44 @@ def build_identity_provider(config: dict[str, Any]) -> MockIdentityProvider:
     )
 
 
-def build_authenticator(config: dict[str, Any]) -> SessionAuthenticator:
-    """Accept ID tokens from every provider listed in [auth].trusted_issuers."""
+def build_authenticator(config: dict[str, Any], entity: str | None = None) -> SessionAuthenticator:
+    """Accept tokens from every issuer the entity trusts.
+
+    An entity's own ``trusted_issuers`` overrides ``[auth].trusted_issuers``. The
+    "delegation" issuer is the delegation guard: its tokens name the user they act for,
+    and the guard at the entity's ingress enforces what they allow.
+    """
+    names = config["entities"].get(entity, {}).get(
+        "trusted_issuers", config["auth"]["trusted_issuers"]
+    )
+    return SessionAuthenticator(TrustedIssuers(_verifiers(config, names, entity)))
+
+
+def user_verifier(config: dict[str, Any] | None = None) -> TrustedIssuers:
+    """Verify user ID tokens only. The delegation guard uses it where users log in."""
+    config = config or load_settings()
+    names = [name for name in config["auth"]["trusted_issuers"] if name != "delegation"]
+    return TrustedIssuers(_verifiers(config, names, None))
+
+
+def _verifiers(
+    config: dict[str, Any], names: list[str], entity: str | None
+) -> list[TokenVerifier]:
     auth = config["auth"]
     verifiers: list[TokenVerifier] = []
-    for name in auth["trusted_issuers"]:
+    for name in names:
         if name == "mock":
             verifiers.append(_mock_verifier(auth["mock"]))
         elif name == "google":
             verifiers.append(_google_verifier(auth["google"]))
+        elif name == "delegation" and entity:
+            verifiers.append(_delegation_verifier(config, entity))
         else:
-            raise ValueError(f"Unknown trusted issuer {name!r}; use 'mock' or 'google'.")
-    return SessionAuthenticator(TrustedIssuers(verifiers))
+            raise ValueError(
+                f"Unknown trusted issuer {name!r}; use 'mock', 'google', or 'delegation' "
+                "(delegation only in an entity's own trusted_issuers)."
+            )
+    return verifiers
 
 
 def google_login(
@@ -79,6 +108,19 @@ def _mock_verifier(mock: dict[str, Any]) -> IdentityVerifier:
     return IdentityVerifier(
         issuers=(mock["issuer"],),
         audience=mock["audience"],
+        key_resolver=lambda token: load_key(),
+    )
+
+
+def _delegation_verifier(config: dict[str, Any], entity: str) -> IdentityVerifier:
+    # Issuer and key come from the guard's own definition, so they cannot drift apart.
+    guard = config["auth"]["delegation"]["extension"]
+    options = config["security_extensions"][guard]["options"]
+    key_dir = delegation_keys.resolve_path(options["key_dir"])
+    load_key = cache(lambda: delegation_keys.load_public_key(key_dir))
+    return IdentityVerifier(
+        issuers=(options["issuer"],),
+        audience=entity,
         key_resolver=lambda token: load_key(),
     )
 

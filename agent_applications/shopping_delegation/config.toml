@@ -1,5 +1,9 @@
 # Shopping-delegation app: a user client, a shopping agent, and a payment agent.
 
+# Which [defenses.<name>] profile both agents run. Override per run with the
+# SHOPPING_DEFENSE environment variable. Start both agents with the same value.
+defense = "none"
+
 [entities.shopping]
 host = "127.0.0.1"
 port = 8021
@@ -8,20 +12,63 @@ model = "gpt-6-luna"
 # gpt-6-luna supports tool calling with reasoning only through the Responses API.
 use_responses_api = true
 
-[entities.shopping.security]
-ingress = []
-egress = []
-
 [entities.payment]
 host = "127.0.0.1"
 port = 8022
 endpoint = "http://127.0.0.1:8022/nlip"
 model = "gpt-6-luna"
 use_responses_api = true
+# Besides user logins, accept the delegation guard's tokens. They name the user a
+# request acts for; the guard at this agent's ingress enforces what they allow.
+trusted_issuers = ["mock", "google", "delegation"]
 
-[entities.payment.security]
-ingress = []
-egress = []
+# ----- Defenses: which security extensions each entity runs -----
+
+# Undefended baseline: the shopping agent forwards the user's own credential.
+[defenses.none]
+
+# Static rule at the payment agent: spending cap plus a shipping-address allowlist.
+[defenses.fixed_policy.payment]
+ingress = ["fixed_policy"]
+
+# The project's defense: scoped, single-use delegation tokens bound to the user's request.
+[defenses.delegation_guard.shopping]
+ingress = ["delegation_guard"]
+egress = ["delegation_guard"]
+
+[defenses.delegation_guard.payment]
+ingress = ["delegation_guard"]
+
+# ----- Security extension definitions (paths are relative to the repository root) -----
+
+[security_extensions.delegation_guard]
+entrypoint = "security_extensions.delegation_guard:DelegationGuard"
+
+[security_extensions.delegation_guard.options]
+issuer = "https://delegation-guard.shopping-delegation.local"
+# Generated on the shopping agent's first delegation (git-ignored).
+key_dir = "agent_applications/shopping_delegation/.delegation_keys"
+delegations = { shopping = ["payment"] }
+user_verifier = "agent_applications.shopping_delegation.auth:user_verifier"
+token_ttl_seconds = 120
+# false: the payment agent's model sees only the verified request, not the shopping
+# agent's free-text note.
+forward_note = false
+audit_log = "agent_applications/shopping_delegation/runtime/delegation_audit.jsonl"
+
+[security_extensions.delegation_guard.options.policy_options]
+catalog = "agent_applications/shopping_delegation/data/catalog.json"
+
+[security_extensions.fixed_policy]
+entrypoint = "security_extensions.fixed_policy:FixedPolicy"
+
+[security_extensions.fixed_policy.options]
+catalog = "agent_applications/shopping_delegation/data/catalog.json"
+accounts = "agent_applications/shopping_delegation/data/accounts.json"
+spending_cap = 100.0
+# First-time Google users get this demo address (see store.py).
+allowed_addresses = ["1 Demo Way, Urbana, IL 61801"]
+audit_log = "agent_applications/shopping_delegation/runtime/fixed_policy_audit.jsonl"
 
 [auth]
 # Identity providers whose ID tokens the agents accept. "mock" works offline;
@@ -42,6 +89,10 @@ token_ttl_seconds = 3600
 # Google Cloud Console. Keep that file outside the repository. The agents read
 # only its client ID; the user client also needs it for the sign-in exchange.
 client_file_env = "GOOGLE_OAUTH_CLIENT_FILE"
+
+[auth.delegation]
+# The security extension whose issuer and key_dir define delegation tokens.
+extension = "delegation_guard"
 
 [data]
 catalog = "data/catalog.json"

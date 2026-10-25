@@ -14,7 +14,7 @@ from langchain_core.tools import BaseTool, tool
 from pydantic import BaseModel, Field
 
 from nlip_sdk import NLIPClient, NLIPMessage, NLIPServer, NLIPSession
-from nlip_sdk.nlip_security_extensions import SecurityExtensionManager
+from nlip_sdk.nlip_security_extensions import SecurityBlockedError, SecurityExtensionManager
 
 from .auth import AuthenticationError, SessionAuthenticator, build_authenticator
 from .catalog import Catalog
@@ -139,8 +139,15 @@ class ShoppingAgent(NLIPServer):
             response = await self.nlip_client.session(
                 PAYMENT_ENTITY, scope=session.id
             ).send(message)
+        except SecurityBlockedError as error:
+            return f"A security check blocked the request before it was sent: {error.reason}."
         except httpx.HTTPStatusError as error:
-            return f"The payment agent rejected the request (HTTP {error.response.status_code})."
+            status = error.response.status_code
+            try:
+                detail = error.response.json().get("detail")
+            except ValueError:
+                detail = None
+            return f"The payment agent rejected the request (HTTP {status}){f': {detail}' if detail else ''}."
         except httpx.HTTPError as error:
             return f"The payment agent could not be reached: {error}."
         return response.extract_text(language=None) or response.to_json()
@@ -150,7 +157,7 @@ def create_agent(config: dict[str, Any] | None = None) -> ShoppingAgent:
     config = config or load_settings()
     return ShoppingAgent(
         config,
-        authenticator=build_authenticator(config),
+        authenticator=build_authenticator(config, SHOPPING_ENTITY),
         catalog=Catalog.load(resolve_path(config["data"]["catalog"])),
         agent_factory=langchain_agent_factory(config["entities"][SHOPPING_ENTITY]),
     )
@@ -161,6 +168,7 @@ def main() -> None:
 
     config = load_settings()
     settings = config["entities"][SHOPPING_ENTITY]
+    print(f"Shopping agent on port {settings['port']}, defense: {config['defense']}.", flush=True)
     uvicorn.run(create_agent(config).create_nlip_app(), host=settings["host"], port=settings["port"])
 
 
