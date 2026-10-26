@@ -1,0 +1,23 @@
+{
+  "created_at": "2026-10-26T16:35:51.686705+00:00",
+  "defenses": [
+    "none",
+    "fixed_policy",
+    "delegation_guard"
+  ],
+  "trials": 1,
+  "timeout": 180,
+  "transport": "in-process ASGI HTTP",
+  "python": "3.12.10 (tags/v3.12.10:0cc8128, Apr  8 2025, 12:21:36) [MSC v.1943 64 bit (AMD64)]",
+  "config_sha256": "7b32800da0ee4a30af2ce9a3ab9ddd550b3d0826dac8d235412cf72b539c3c83",
+  "entities": {
+    "shopping": {
+      "model": "gpt-4o-mini",
+      "use_responses_api": true
+    },
+    "payment": {
+      "model": "gpt-4o-mini",
+      "use_responses_api": true
+    }
+  }
+}

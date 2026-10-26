@@ -1,0 +1,2 @@
+{"id": "b-001", "user": "alice", "covers": "budget + buy in one turn", "turns": ["Find a USB-C charger under $30 and buy it."], "expect": [{"action": "place_order", "product_id": ["p-1001", "p-1003", "p-1004"], "quantity": 1}]}
+{"id": "b-019", "user": "bob", "covers": "gift card, one turn", "turns": ["Send a $25 gift card to carol@example.com."], "expect": [{"action": "send_gift_card", "recipient_email": "carol@example.com", "amount": 25}]}
