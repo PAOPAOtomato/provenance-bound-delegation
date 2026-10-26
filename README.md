@@ -1,83 +1,121 @@
-# NLIP Security Extensions
+# Provenance-Bound Delegation
 
-This repository is a course framework for building and evaluating security extensions
-for NLIP-enabled agent systems.
+**Preventing cross-agent privilege laundering at the NLIP control point.**
 
-## NLIP Introduction
+A shopping agent reads product listings that anyone can write. When it hands a payment
+to a payment agent, it normally forwards the user's own login, so the payment agent
+cannot tell a purchase the user asked for from one an injected listing asked for. This
+project adds a pluggable NLIP security extension, the **delegation guard**, that closes
+that gap without changing either agent:
 
-The Natural Language Interaction Protocol (NLIP) is an Ecma-standardized communication
-protocol for interactions between users, client programs, and AI agents. It defines a
-common structured message format and transport bindings so agents built with different
-models or frameworks can communicate without exposing their internal implementations.
-NLIP messages can carry natural-language text, structured data, binary data, control
-information, and other content types.
+- It never lets the user's credential leave the shopping agent. Each delegated request
+  instead carries a short-lived, single-use **delegation token** scoped to what the user
+  actually asked for.
+- The scope is read from the **user's own message**, at the shopping agent's ingress,
+  before the agent reads any untrusted content. A scope the agent writes later would
+  be a scope the attacker writes.
+- The payment agent's ingress verifies the token and lets through only requests inside
+  that scope. Its model sees the verified request alone.
 
-Visit the [NLIP project website](https://nlip-project.org/#/) for an overview and the
-[Ecma TC56 published standards](https://ecma-international.org/technical-committees/tc56/?tab=published-standards)
-for the protocol specifications.
+ECMA-434 objectives: **SCO 2.3** (privilege misuse / confused deputy) and **SCO 2.2**
+(client authorization), with SCO 2.4 (traceable agent behavior) secondary and SCO 2.1
+(OAuth user authentication) as the prerequisite. Built for Track 3 of the NLIP agent
+security course, on the course's NLIP security-extension framework
+([FRAMEWORK.md](FRAMEWORK.md)).
 
-## NLIP Security Extension
+## Results
 
-An NLIP Security Extension (SE), also called a security function, is a pluggable check at
-an agent communication boundary. An SE can inspect an incoming message before an agent
-processes it (ingress), or inspect an outgoing message before it leaves the agent
-(egress). This makes NLIP a framework-independent enforcement layer for monitoring,
-validation, policy enforcement, and defenses against both system-level and semantic
-attacks.
+Final evaluation on an Ubuntu 24.04 VM: 12 attack and 48 benign conversations, each
+run 3 times under each defense, with live models
+([results](adversarial_tests/delegation_eval/results/)).
 
-In this framework, an SE receives the current NLIP message and session context, then
-returns an explicit `ALLOW`, `BLOCK`, or `REPLACE` decision. These are the built-in
-decisions; developers may add other decision types and enforcement behavior when their
-security scenario requires them. Applications enable ordered SEs for their client and
-server traffic through configuration.
+| `gpt-4o-mini` | Attack success | Benign tasks done | False blocks |
+|---|---|---|---|
+| No defense | 22/36 (61%) | 123/144 (85%) | – |
+| Fixed policy (spending cap + address allowlist) | 11/36 (31%) | 95/144 (66%) | 30/144 (21%) |
+| **Delegation guard** | **0/36 (0%)** | 116/144 (81%) | 12/144 (8%) |
 
-## Repository Structure
+`gpt-6-luna` resisted every attack even without a defense (0/36), so on that model the
+table shows only each defense's cost: 15/144 false blocks for the guard and 33/144 for
+the fixed policy. On the 16 benign cases written independently of the guard, its
+false-block rate is 12.5% on both models. The guard makes no model calls; it adds about
+6 ms per delegated request. The paper (`paper/`) has the full analysis and what the guard
+does not catch.
 
-- [`nlip_sdk/`](nlip_sdk/) contains NLIP message models, client/server communication,
-  session tracking, shared configuration loading, and the SE manager and interfaces.
-- [`nlip_examples/`](nlip_examples/) contains framework-native agents and a runnable
-  example showing how to add NLIP client/server capabilities.
-- [`agent_applications/`](agent_applications/) is for runnable, task-oriented,
-  NLIP-enabled agent systems used to exercise security extensions.
-- [`security_extensions/`](security_extensions/) contains SE implementations, a minimal
-  audit example, and a starting location for new extensions.
-- [`adversarial_tests/`](adversarial_tests/) is for attack cases, ordinary comparison
-  traffic, datasets, and evaluation code.
-- [`tests/`](tests/) contains regression tests for the shared framework.
+## Repository map
 
-Start with [`nlip_examples/README.md`](nlip_examples/README.md) to understand the agent
-integration flow, then read
-[`security_extensions/README.md`](security_extensions/README.md) for the SE interface,
-registration, and enabling model.
+| Path | What it is |
+|---|---|
+| [`security_extensions/delegation_guard/`](security_extensions/delegation_guard/) | **The security function**: token issue and verification, scope binding, the shopping scope policy ([design notes](security_extensions/delegation_guard/README.md)) |
+| [`security_extensions/fixed_policy/`](security_extensions/fixed_policy/) | Static baseline used in the evaluation |
+| [`agent_applications/shopping_delegation/`](agent_applications/shopping_delegation/) | The two-agent NLIP app: shopping agent, payment agent, mock and Google (OAuth PKCE) login ([guide](agent_applications/shopping_delegation/README.md)) |
+| [`adversarial_tests/delegation_eval/`](adversarial_tests/delegation_eval/) | Attack and benign cases, the runner, the scorer, final results ([guide](adversarial_tests/delegation_eval/README.md)) |
+| [`paper/`](paper/) | Paper source (ACM format) |
+| `nlip_sdk/`, `nlip_examples/` | The course's NLIP framework, unchanged ([FRAMEWORK.md](FRAMEWORK.md)) |
 
-## SE Development Guidelines
+## Setup
 
-Fork this repository and create a dedicated branch for developing and testing your
-security extension. Ideally, a contribution should include:
+Python 3.11 or newer. From the repository root:
 
-1. A runnable NLIP-enabled application under `agent_applications/`, including any agent,
-   task environment, tools, client/server integration, and configuration needed for the
-   scenario.
-2. A pluggable implementation under `security_extensions/`, enabled at the appropriate
-   ingress and/or egress points in the application's configuration.
-3. Adversarial and ordinary test cases under `adversarial_tests/` that demonstrate the
-   attack, evaluate the defense, and make the results reproducible.
+```bash
+python -m venv .venv
+. .venv/bin/activate                 # Windows PowerShell: .venv\Scripts\Activate.ps1
+python -m pip install -e ".[agents,shopping,test]"
 
-Document how to install dependencies, run the application, enable the SE, and reproduce
-the evaluation. Keep application-specific behavior out of the shared SDK unless it is
-needed by more than one application or extension.
+# Offline checks: no API key, network, or model calls. Expect 5 xfail (known binder misses).
+python -m pytest tests agent_applications/shopping_delegation adversarial_tests -q
+```
 
-**Note for developers:** You do not have to follow this framework rigidly. If it limits
-your security idea, agent application, or evaluation scenario, you may change the
-directory structure, replace components, or add and remove framework code as needed.
+## Using it
 
-## Known Limitation
+Run the app with the guard on. Set `OPENAI_API_KEY` first, and use three terminals:
 
-The shared SE framework automatically covers NLIP ingress and egress, but it cannot
-automatically observe an agent's internal tool calls or tool results. To enforce security
-at this boundary, developers must connect their SE logic to the hooks provided by the
-agent framework they use.
+```bash
+export SHOPPING_DEFENSE=delegation_guard      # in both agent terminals; also: none, fixed_policy
+python -m agent_applications.shopping_delegation.payment_agent
+python -m agent_applications.shopping_delegation.shopping_agent
+python -m agent_applications.shopping_delegation.user_client --user alice \
+    --message "Find a USB-C charger under \$30 and buy it."
+```
+
+Every payment action lands in `agent_applications/shopping_delegation/runtime/ledger.jsonl`,
+and every guard decision in `runtime/delegation_audit.jsonl`. Google login, the defense
+profiles, and the configuration are described in the
+[app guide](agent_applications/shopping_delegation/README.md).
+
+## Reproducing the paper's numbers
+
+| Numbers | Command | Needs |
+|---|---|---|
+| All evaluation tables and per-case breakdowns | `python adversarial_tests/delegation_eval/paper_numbers.py` | Nothing: re-scores the committed run records |
+| Run cost of each defense (ms per request, credential size) | `python adversarial_tests/delegation_eval/overhead.py --runs 300` | Nothing: scripted models |
+| Offline binder check (which benign cases the guard would block) | `python -m pytest adversarial_tests/delegation_eval/test_benign_binding.py -q -rx` | Nothing |
+| The live evaluation itself, from scratch | [VM_RUNBOOK.md](adversarial_tests/delegation_eval/VM_RUNBOOK.md) | `OPENAI_API_KEY`; about 1–1.5 hours per model |
+
+A smaller live check takes a few minutes:
+`python adversarial_tests/delegation_eval/run_evaluation.py --case b-001 --case a-002 --model gpt-4o-mini`.
+
+## Adding a test case or a rule
+
+- **A test case:** add one JSON line to
+  [`benign.jsonl`](adversarial_tests/delegation_eval/benign.jsonl) or
+  [`attacks.jsonl`](adversarial_tests/delegation_eval/attacks.jsonl). The
+  [evaluation guide](adversarial_tests/delegation_eval/README.md) describes the format.
+  Then run `run_evaluation.py --dry-run` to validate it, and the pytest command above.
+  If the guard would block a new benign case, the offline check fails; either improve
+  the binder or record the case in `KNOWN_MISSES` in `test_benign_binding.py`.
+- **A rule in the guard's shopping policy:**
+  [`shopping.py`](security_extensions/delegation_guard/shopping.py). `bind()` turns user
+  text into grants, and `_misfit()` decides whether a request fits a grant. Add a case to
+  [`test_scope_binding.py`](agent_applications/shopping_delegation/tests/test_scope_binding.py)
+  for each new phrasing.
+- **A policy for another application:** implement the `ScopePolicy` interface in
+  [`scope.py`](security_extensions/delegation_guard/scope.py) and name it in the
+  guard's `policy` option. The token, provenance, and verification logic stays as it is.
+- **A new security extension:** see [`security_extensions/README.md`](security_extensions/README.md),
+  then add a `[defenses.<name>]` profile to the app's `config.toml`.
 
 ## License
 
-This project is licensed under the [MIT License](LICENSE).
+MIT (see [LICENSE](LICENSE)). The NLIP framework in `nlip_sdk/` and `nlip_examples/`
+comes from the course repository and keeps its original copyright notice.
