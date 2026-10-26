@@ -47,11 +47,16 @@ Check your OpenAI usage page afterwards to estimate the cost of the full matrix.
 
 ## 4. The final matrix
 
-Run inside `tmux new -s eval`, so a dropped SSH connection doesn't stop it. Each model
+Run inside `tmux`, so a dropped SSH connection doesn't stop it. A new tmux session is a
+fresh shell, so activate the environment and set the key again inside it. Each model
 runs 60 cases × 3 defenses × 3 trials = 540 conversations. At the ~6–10 s per
-conversation seen locally, that's roughly 55–90 minutes per model.
+conversation seen locally, that's roughly 55–90 minutes per model. Run the two models
+one after the other, so neither one's latency is skewed by the other.
 
 ```bash
+tmux new -s eval                     # detach: Ctrl+B then D; return: tmux attach -t eval
+cd ~/provenance-bound-delegation && . .venv/bin/activate
+read -rs OPENAI_API_KEY && export OPENAI_API_KEY
 R=adversarial_tests/delegation_eval/results
 
 # Susceptible backend: the one that shows what each defense adds.
