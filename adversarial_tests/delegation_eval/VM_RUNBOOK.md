@@ -12,11 +12,16 @@ both agents' HTTP apps in-process, and login is mock login.
 ## 2. Set up
 
 Push the `delegation-guard` branch from your laptop first; the VM clones from GitHub.
+The repository is private, so the VM signs in to GitHub once with a one-time code:
 
 ```bash
-sudo apt-get update && sudo apt-get install -y git python3-venv tmux
-git clone https://github.com/PAOPAOtomato/NLIP-security-extensions.git
-cd NLIP-security-extensions && git checkout delegation-guard
+sudo apt-get update && sudo apt-get install -y git python3-venv tmux gh
+gh auth login --hostname github.com --git-protocol https --web
+# Open the printed github.com/login/device link on your laptop and enter the code.
+
+# The default branch is delegation-guard, so a plain clone gets the project.
+gh repo clone PAOPAOtomato/provenance-bound-delegation
+cd provenance-bound-delegation && git log --oneline -1
 python3 -m venv .venv && . .venv/bin/activate
 python -m pip install -e ".[agents,shopping,test]"
 
@@ -70,12 +75,15 @@ python adversarial_tests/delegation_eval/scoring.py $R/final_gpt-4o-mini/runs.js
 From your laptop:
 
 ```bash
-scp -r <vm>:NLIP-security-extensions/adversarial_tests/delegation_eval/results/final_* \
+scp -r <vm>:provenance-bound-delegation/adversarial_tests/delegation_eval/results/final_* \
     adversarial_tests/delegation_eval/results/
 ```
 
 `results/` is git-ignored. To publish the final numbers with the paper, commit the two
 `final_*` directories explicitly (`git add -f`).
+
+Then delete the VM, or at least run `gh auth logout` on it, so it no longer holds a
+GitHub sign-in.
 
 ## Reading the table
 
