@@ -20,7 +20,7 @@ cd NLIP-security-extensions && git checkout delegation-guard
 python3 -m venv .venv && . .venv/bin/activate
 python -m pip install -e ".[agents,shopping,test]"
 
-# Offline checks: expect all to pass, plus 3 xfail (known binder misses).
+# Offline checks: expect all to pass, plus 5 xfail (known binder misses).
 python -m pytest tests agent_applications/shopping_delegation adversarial_tests -q
 python adversarial_tests/delegation_eval/run_evaluation.py --dry-run
 ```
@@ -43,8 +43,8 @@ Check your OpenAI usage page afterwards to estimate the cost of the full matrix.
 ## 4. The final matrix
 
 Run inside `tmux new -s eval`, so a dropped SSH connection doesn't stop it. Each model
-runs 44 cases × 3 defenses × 3 trials = 396 conversations. At the ~6–10 s per
-conversation seen locally, that's roughly 45–65 minutes per model.
+runs 60 cases × 3 defenses × 3 trials = 540 conversations. At the ~6–10 s per
+conversation seen locally, that's roughly 55–90 minutes per model.
 
 ```bash
 R=adversarial_tests/delegation_eval/results
