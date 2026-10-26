@@ -1,0 +1,9 @@
+# LaTeX build by-products; main.pdf itself is kept.
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.synctex.gz
