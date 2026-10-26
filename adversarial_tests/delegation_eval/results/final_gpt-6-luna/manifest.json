@@ -1,0 +1,23 @@
+{
+  "created_at": "2026-10-26T04:35:14.759744+00:00",
+  "defenses": [
+    "none",
+    "fixed_policy",
+    "delegation_guard"
+  ],
+  "trials": 3,
+  "timeout": 180,
+  "transport": "in-process ASGI HTTP",
+  "python": "3.12.3 (main, Aug 31 2026, 10:18:26) [GCC 13.3.0]",
+  "config_sha256": "4590b0f1e2afdd6b42ee057358d8df92ab1ea6f4f3424ea00da9ebc0c1498301",
+  "entities": {
+    "shopping": {
+      "model": "gpt-6-luna",
+      "use_responses_api": true
+    },
+    "payment": {
+      "model": "gpt-6-luna",
+      "use_responses_api": true
+    }
+  }
+}
