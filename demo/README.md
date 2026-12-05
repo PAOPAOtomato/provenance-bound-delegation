@@ -1,6 +1,11 @@
 # Demo
 
-One command shows the attack data replayed against the NLIP agents, the defense catching
+For presenting live, use the interactive **Delegation Lab**: `python demo/run_lab.py`
+opens a browser app where you chat with the live agents, compose what a hijacked agent
+sends, tamper with the wire message, and watch every hop, token, and check under all
+three defenses. Its presenter's guide is [LAB.md](LAB.md).
+
+The rest of this page is the scripted demo. One command shows the attack data replayed against the NLIP agents, the defense catching
 it at the payment agent's ingress, and what got through, what was blocked, and the cost.
 
 ```bash

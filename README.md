@@ -50,7 +50,7 @@ does not catch.
 | [`security_extensions/fixed_policy/`](security_extensions/fixed_policy/) | Static baseline used in the evaluation |
 | [`agent_applications/shopping_delegation/`](agent_applications/shopping_delegation/) | The two-agent NLIP app: shopping agent, payment agent, mock and Google (OAuth PKCE) login ([guide](agent_applications/shopping_delegation/README.md)) |
 | [`adversarial_tests/delegation_eval/`](adversarial_tests/delegation_eval/) | Attack and benign cases, the runner, the scorer, final results ([guide](adversarial_tests/delegation_eval/README.md)) |
-| [`demo/`](demo/) | One-command demo, with a recorded run |
+| [`demo/`](demo/) | Interactive lab for presenting ([guide](demo/LAB.md)), and a one-command demo with a recorded run |
 | [`paper/`](paper/) | Paper source (ACM format) |
 | `nlip_sdk/`, `nlip_examples/` | The course's NLIP framework, unchanged ([FRAMEWORK.md](FRAMEWORK.md)) |
 
@@ -87,12 +87,14 @@ profiles, and the configuration are described in the
 ## Demo
 
 ```bash
+python demo/run_lab.py             # interactive browser demo for presenting (Attack lab works offline)
 python demo/run_demo.py            # offline: a hijacked agent under each defense, ~10 s
 python demo/run_demo.py --live     # also replays attack cases with gpt-4o-mini, ~3 min
 ```
 
-See [demo/README.md](demo/README.md) for what it shows, and the recorded run if you
-can't run the live part.
+The lab shows every hop, token, and check live, under all three defenses side by side;
+its presenter's guide is [demo/LAB.md](demo/LAB.md). See [demo/README.md](demo/README.md)
+for what the scripted demo shows, and the recorded run if you can't run the live part.
 
 ## Reproducing the paper's numbers
 

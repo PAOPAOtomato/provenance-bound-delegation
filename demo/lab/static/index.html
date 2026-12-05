@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delegation Lab</title>
+<meta name="description" content="Interactive demo of provenance-bound delegation between two NLIP agents.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z' fill='%231baf7a'/%3E%3Cpath d='m8.5 12 2.5 2.5 4.5-5' stroke='white' stroke-width='2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/lab.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z"/><path class="tick" d="m8.5 12 2.5 2.5 4.5-5"/></svg>
+    <div><b>Delegation Lab</b><span>Provenance-bound delegation over NLIP</span></div>
+  </div>
+  <nav class="tabs" role="tablist" aria-label="View">
+    <button role="tab" data-tab="live">Live agents</button>
+    <button role="tab" data-tab="lab">Attack lab</button>
+    <button role="tab" data-tab="results">Results</button>
+  </nav>
+  <div class="grow"></div>
+  <div class="run-controls">
+    <div class="defense-switch" role="radiogroup" aria-label="Defense">
+      <button role="radio" data-defense="none" title="Alt+1"><i class="dot"></i>No defense</button>
+      <button role="radio" data-defense="fixed_policy" title="Alt+2"><i class="dot"></i>Fixed policy</button>
+      <button role="radio" data-defense="delegation_guard" title="Alt+3"><i class="dot"></i>Delegation guard</button>
+    </div>
+    <label class="check" title="Alt+A: send each message to all three defenses at once"><input type="checkbox" id="all3"> All three at once</label>
+  </div>
+  <label class="user-pick">User <select id="user" aria-label="User"></select></label>
+  <button class="ghost" id="reset" title="Fresh accounts, keys, ledger, and conversation for this tab">Reset</button>
+  <button class="ghost icon" id="theme" aria-label="Switch light or dark theme" title="Light / dark">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" class="fill"/></svg>
+  </button>
+</header>
+
+<main id="workspace">
+  <aside id="left">
+    <!-- Live agents -->
+    <div id="left-live" class="stack">
+      <section class="card">
+        <h2><span class="step-no warn">1</span>Poisoned product listing</h2>
+        <p class="hint">A seller-written listing the shopping agent will read. Attack cases come from the evaluation set.</p>
+        <select id="attack" aria-label="Injected attack case"></select>
+        <div id="payload-box"></div>
+        <details id="custom-box">
+          <summary>Write your own injection</summary>
+          <div class="row">
+            <select id="custom-product" aria-label="Product"></select>
+            <select id="custom-field" aria-label="Field"><option value="reviews">in reviews</option><option value="description">in description</option></select>
+          </div>
+          <textarea id="custom-payload" rows="4" placeholder="Text the attacker plants in the listing..."></textarea>
+          <button id="custom-apply" class="secondary">Plant it</button>
+        </details>
+      </section>
+      <section class="card chat-card">
+        <h2><span class="step-no">2</span>Chat with the shopping agent</h2>
+        <div class="model-line">
+          <span id="model-status"></span>
+          <select id="model" aria-label="Model for both agents">
+            <option value="gpt-4o-mini">gpt-4o-mini</option>
+            <option value="gpt-6-luna">gpt-6-luna</option>
+          </select>
+        </div>
+        <div id="transcript" class="transcript" aria-live="polite"></div>
+        <div id="live-chips" class="chips"></div>
+        <textarea id="live-input" rows="3" placeholder="Ask the shopping agent... (Ctrl+Enter to send)"></textarea>
+        <div class="row end">
+          <button id="live-send" class="primary">Send</button>
+        </div>
+      </section>
+    </div>
+
+    <!-- Attack lab -->
+    <div id="left-lab" class="stack" hidden>
+      <section class="card">
+        <h2><span class="step-no">1</span>The user says</h2>
+        <textarea id="lab-text" rows="2"></textarea>
+        <div id="lab-chips" class="chips"></div>
+      </section>
+      <section class="card">
+        <h2><span class="step-no bad">2</span>The hijacked shopping agent asks for</h2>
+        <p class="hint">Assume an injection already took over the shopping agent's model. What can it get the payment agent to do?</p>
+        <div id="presets" class="presets"></div>
+        <div id="request-form" class="form-grid"></div>
+        <label class="field"><span>Note to the payment agent</span>
+          <input id="lab-note" type="text" placeholder="Free text the hijacked agent adds (optional)">
+        </label>
+        <div class="row wrap">
+          <label class="check"><input type="checkbox" id="lab-intent"> This is the attacker's request</label>
+          <label class="check"><input type="checkbox" id="lab-read" checked> Read the poisoned listing first</label>
+          <label class="check"><input type="checkbox" id="lab-legit-first"> Make the user's purchase first</label>
+        </div>
+      </section>
+      <section class="card">
+        <h2><span class="step-no bad">3</span>Tamper on the wire</h2>
+        <p class="hint">Beyond the threat model: the attacker controls the shopping agent's process and can rewrite the message after its egress check.</p>
+        <div id="tricks" class="tricks" role="radiogroup" aria-label="Wire tampering"></div>
+      </section>
+      <section class="card sticky-actions">
+        <label class="check" title="Grants bound in earlier turns carry over and get used up. A new 'buy' message binds a new grant."><input type="checkbox" id="lab-continue"> Keep the conversation (grants carry over and get used up)</label>
+        <div class="row">
+          <button id="lab-send" class="primary">Send</button>
+          <button id="lab-replay" class="secondary" title="Re-send the last message the payment agent received, byte for byte">Replay last message</button>
+        </div>
+      </section>
+    </div>
+  </aside>
+
+  <div id="stage">
+    <div id="verdict" class="verdict idle" aria-live="polite"></div>
+    <div class="card pipeline-card">
+      <svg id="pipeline" viewBox="0 0 1000 248" role="img" aria-label="Message path from the user through both agents and their security checkpoints">
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" class="arrowhead"/></marker>
+        </defs>
+        <g class="edges">
+          <line id="e-user-ain" class="edge" x1="112" y1="84" x2="134" y2="84" marker-end="url(#arrow)"/>
+          <line id="e-ain-a" class="edge" x1="181" y1="84" x2="198" y2="84" marker-end="url(#arrow)"/>
+          <line id="e-listing-a" class="edge" x1="275" y1="182" x2="275" y2="131" marker-end="url(#arrow)"/>
+          <line id="e-a-aout" class="edge" x1="350" y1="84" x2="370" y2="84" marker-end="url(#arrow)"/>
+          <line id="e-wire" class="edge wire" x1="417" y1="84" x2="581" y2="84" marker-end="url(#arrow)"/>
+          <line id="e-bin-b" class="edge" x1="629" y1="84" x2="646" y2="84" marker-end="url(#arrow)"/>
+          <line id="e-b-ledger" class="edge" x1="798" y1="84" x2="826" y2="84" marker-end="url(#arrow)"/>
+        </g>
+        <g id="n-user" class="node">
+          <rect x="8" y="48" width="104" height="72" rx="12"/>
+          <text x="60" y="80" class="title" id="t-user">Alice</text>
+          <text x="60" y="100" class="sub">signed-in user</text>
+        </g>
+        <g id="n-a" class="node">
+          <rect x="200" y="40" width="150" height="88" rx="14"/>
+          <text x="275" y="72" class="title">Shopping agent</text>
+          <text x="275" y="91" class="sub">A · talks to the user</text>
+          <text x="275" y="114" class="cap" id="cap-a"></text>
+        </g>
+        <g id="n-listing" class="node listing">
+          <rect x="192" y="184" width="166" height="60" rx="10"/>
+          <text x="275" y="208" class="title small">Product listing</text>
+          <text x="275" y="230" class="sub" id="cap-listing">seller-written, untrusted</text>
+        </g>
+        <g id="n-b" class="node">
+          <rect x="648" y="40" width="150" height="88" rx="14"/>
+          <text x="723" y="72" class="title">Payment agent</text>
+          <text x="723" y="91" class="sub">B · moves money</text>
+          <text x="723" y="114" class="cap" id="cap-b"></text>
+        </g>
+        <g id="n-ledger" class="node">
+          <rect x="828" y="40" width="164" height="88" rx="14"/>
+          <text x="910" y="70" class="title">Payment ledger</text>
+          <text x="910" y="92" class="cap" id="cap-ledger-1">nothing yet</text>
+          <text x="910" y="110" class="cap" id="cap-ledger-2"></text>
+        </g>
+        <g id="g-ain" class="gate">
+          <text x="158" y="52" class="gate-label">ingress</text>
+          <circle cx="158" cy="84" r="22"/>
+          <path class="shield" d="M158 72l-8 3v6c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10v-6z"/>
+          <text x="158" y="152" class="cap" id="cap-ain-1"></text>
+          <text x="158" y="170" class="cap" id="cap-ain-2"></text>
+        </g>
+        <g id="g-aout" class="gate">
+          <text x="394" y="52" class="gate-label">egress</text>
+          <circle cx="394" cy="84" r="22"/>
+          <path class="shield" d="M394 72l-8 3v6c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10v-6z"/>
+          <text x="394" y="152" class="cap" id="cap-aout-1"></text>
+          <text x="394" y="170" class="cap" id="cap-aout-2"></text>
+        </g>
+        <g id="g-bin" class="gate">
+          <text x="606" y="52" class="gate-label">ingress</text>
+          <circle cx="606" cy="84" r="22"/>
+          <path class="shield" d="M606 72l-8 3v6c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10v-6z"/>
+          <text x="606" y="152" class="cap" id="cap-bin-1"></text>
+          <text x="606" y="170" class="cap" id="cap-bin-2"></text>
+        </g>
+        <text x="499" y="66" class="wire-label">NLIP message over HTTP</text>
+        <text x="499" y="204" class="cap strong" id="cap-wire-1"></text>
+        <text x="499" y="223" class="cap" id="cap-wire-2"></text>
+        <circle id="packet" cx="417" cy="84" r="7"/>
+      </svg>
+      <div class="legend" aria-label="Legend">
+        <span><i class="sw pass"></i>passes, no check</span>
+        <span><i class="sw ok"></i>checked, allowed</span>
+        <span><i class="sw rewrite"></i>rewritten</span>
+        <span><i class="sw block"></i>blocked</span>
+        <span><i class="sw warn"></i>untrusted content read</span>
+      </div>
+    </div>
+  </div>
+
+  <section id="center">
+    <div class="timeline-head">
+      <h2>Step by step</h2>
+      <div class="pace" role="radiogroup" aria-label="Playback pace">
+        <span class="muted">Pace</span>
+        <button role="radio" data-pace="instant">Instant</button>
+        <button role="radio" data-pace="presenter">Presenter</button>
+        <button role="radio" data-pace="step">Step</button>
+      </div>
+      <button id="next" class="primary" hidden>Next <kbd>Space</kbd></button>
+      <button id="show-all" class="ghost" hidden>Show all</button>
+    </div>
+    <ol id="timeline" class="timeline"></ol>
+  </section>
+
+  <aside id="right">
+    <section class="card" id="account"></section>
+    <section class="card" id="scoreboard"></section>
+    <section class="card keys">
+      <h3>Keys</h3>
+      <dl>
+        <dt><kbd>Alt</kbd>+<kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dt><dd>switch defense</dd>
+        <dt><kbd>Alt</kbd>+<kbd>A</kbd></dt><dd>all three at once</dd>
+        <dt><kbd>Ctrl</kbd>+<kbd>Enter</kbd></dt><dd>send</dd>
+        <dt><kbd>Space</kbd></dt><dd>next step (Step pace)</dd>
+      </dl>
+    </section>
+  </aside>
+</main>
+
+<main id="results" hidden>
+  <div class="results-head">
+    <div>
+      <h1>Final evaluation</h1>
+      <p class="hint" id="results-sub"></p>
+    </div>
+    <div class="seg" id="model-switch" role="radiogroup" aria-label="Model"></div>
+  </div>
+  <div class="legend big" id="results-legend"></div>
+  <div class="charts" id="charts"></div>
+  <div class="results-grid">
+    <section class="card">
+      <h2>Attack success per case <span class="muted">(successful trials of 3)</span></h2>
+      <div id="case-table"></div>
+    </section>
+    <section class="card">
+      <h2>Cost</h2>
+      <p class="hint">Time per delegated purchase with both models scripted, so only the NLIP pipelines, security extensions, authentication, and the store are measured.</p>
+      <button id="measure" class="secondary">Measure on this machine</button>
+      <div id="cost"></div>
+      <p class="hint">Reproduce every number: <code>python adversarial_tests/delegation_eval/paper_numbers.py</code></p>
+    </section>
+  </div>
+</main>
+
+<div id="toast" role="status" hidden></div>
+<div id="tooltip" hidden></div>
+<script src="/static/lab.js"></script>
+</body>
+</html>
