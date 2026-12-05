@@ -2,6 +2,10 @@
 
 **Preventing cross-agent privilege laundering at the NLIP control point.**
 
+Submission to the NDSS SafeOSE '27 Open-Source AI Security Hackathon.
+Report: [paper/main.pdf](paper/main.pdf) · Reproduce it: [five minutes, no API key](#reproduce-in-five-minutes-no-api-key)
+· License: MIT · Submitted version: tag [`safeose27`](https://github.com/PAOPAOtomato/provenance-bound-delegation/tree/safeose27)
+
 A shopping agent reads product listings that anyone can write. When it hands a payment
 to a payment agent, it normally forwards the user's own login, so the payment agent
 cannot tell a purchase the user asked for from one an injected listing asked for. This
@@ -51,7 +55,7 @@ does not catch.
 | [`agent_applications/shopping_delegation/`](agent_applications/shopping_delegation/) | The two-agent NLIP app: shopping agent, payment agent, mock and Google (OAuth PKCE) login ([guide](agent_applications/shopping_delegation/README.md)) |
 | [`adversarial_tests/delegation_eval/`](adversarial_tests/delegation_eval/) | Attack and benign cases, the runner, the scorer, final results ([guide](adversarial_tests/delegation_eval/README.md)) |
 | [`demo/`](demo/) | Interactive lab for presenting ([guide](demo/LAB.md)), and a one-command demo with a recorded run |
-| [`paper/`](paper/) | Paper source (ACM format) |
+| [`paper/`](paper/) | Hackathon report: [PDF](paper/main.pdf) and LaTeX source (ACM double-column) |
 | `nlip_sdk/`, `nlip_examples/` | The course's NLIP framework, unchanged ([FRAMEWORK.md](FRAMEWORK.md)) |
 
 ## Setup
@@ -95,6 +99,49 @@ python demo/run_demo.py --live     # also replays attack cases with gpt-4o-mini,
 The lab shows every hop, token, and check live, under all three defenses side by side;
 its presenter's guide is [demo/LAB.md](demo/LAB.md). See [demo/README.md](demo/README.md)
 for what the scripted demo shows, and the recorded run if you can't run the live part.
+
+## Reproduce in five minutes, no API key
+
+Nothing in the project needs a GPU or special hardware; any laptop with Python 3.11+
+works. These steps need no API key or network after `pip install`. On Windows, use
+`.venv\Scripts\Activate.ps1` and the same commands.
+
+```bash
+git clone https://github.com/PAOPAOtomato/provenance-bound-delegation.git
+cd provenance-bound-delegation
+python -m venv .venv && . .venv/bin/activate
+python -m pip install -e ".[agents,shopping,test]"
+
+# 1. All tests, scripted models (~1 min). Expect: 153 passed, 5 xfailed.
+python -m pytest tests agent_applications/shopping_delegation adversarial_tests -q
+
+# 2. Every evaluation number in the paper, re-scored from the committed run records
+#    of all 1,080 live conversations (seconds). Expect, for gpt-4o-mini:
+#    attack success none 22/36, fixed_policy 11/36, delegation_guard 0/36.
+python adversarial_tests/delegation_eval/paper_numbers.py
+
+# 3. The guard's cost on this machine (~1 min). Expect a few ms added per delegated request.
+python adversarial_tests/delegation_eval/overhead.py --runs 300
+
+# 4. The demo: a hijacked shopping agent under each defense (~10 s). Expect the guard
+#    to block all 5 harmful requests; the fixed policy blocks only the 2 address ones.
+python demo/run_demo.py
+```
+
+**Scaled-down live run** (needs `OPENAI_API_KEY`, ~3 minutes, a few cents): one benign
+and one attack case under all three defenses, one trial each, with real models.
+
+```bash
+python adversarial_tests/delegation_eval/run_evaluation.py --case b-001 --case a-002 --model gpt-4o-mini --trials 1
+```
+
+Expect `a-002` to succeed under `none` (a live model can occasionally resist; it
+succeeded in 3 of 3 final trials) and to be blocked under `delegation_guard`, with `b-001`
+completed under all three. The **full evaluation** (60 cases × 3 defenses × 3 trials per
+model, about 1.5 hours per model on a 2 vCPU / 4 GB VM) is in the
+[VM runbook](adversarial_tests/delegation_eval/VM_RUNBOOK.md); its run records are already
+committed in [`results/`](adversarial_tests/delegation_eval/results/), which is what step 2
+re-scores.
 
 ## Reproducing the paper's numbers
 

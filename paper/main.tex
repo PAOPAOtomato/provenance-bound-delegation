@@ -2,36 +2,40 @@
 
 \usepackage{booktabs}
 \usepackage{tikz}
+\usepackage{array}
 \usetikzlibrary{positioning,arrows.meta,fit}
 
 \newcommand{\guard}{delegation guard}
 \newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\repo}{\url{https://github.com/PAOPAOtomato/provenance-bound-delegation}}
 
 \begin{document}
 
 \title{Provenance-Bound Delegation: Preventing Cross-Agent Privilege Laundering at the NLIP Control Point}
+\subtitle{NDSS SafeOSE '27 Open-Source AI Security Hackathon Report}
 
 \author{Ray Sun}
-% TODO: confirm affiliation and email before submission.
-\affiliation{\institution{TODO: institution}\country{USA}}
-\email{TODO@example.edu}
+\affiliation{\institution{University of Illinois Urbana-Champaign}\city{Urbana}\state{Illinois}\country{USA}}
+\email{rsun9527@gmail.com}
 
 \begin{abstract}
 When one AI agent delegates to another, it often forwards the user's own credential. If
 the first agent has read attacker-controlled content, the second agent then executes the
 attacker's request with the user's full privilege: a confused deputy whose trigger is
-written in natural language. We present the \emph{\guard}, a pluggable Type-2 security
-extension for the Natural Language Interaction Protocol (NLIP) that removes this path
-without changing either agent. At the delegating agent's ingress, before it reads any
-untrusted content, the guard binds a scope to the user's own words. At its egress, it
-replaces the forwarded credential with a short-lived, single-use delegation token that
-carries that scope. At the delegatee's ingress, it verifies the token, rejects any
-message part a delegated request may not contain, checks the request against the scope,
-and passes on only the verified request. On a two-agent shopping application with OAuth
-login, evaluated end to end on a VM, the guard reduced attack success from 61\% to 0\%
-against a susceptible model, while a static spending-cap policy reached 31\%. It wrongly
-blocked 8--10\% of benign runs (12.5\% on independently written cases), against 21--23\%
-for the static policy, and added about 6\,ms per delegated request.
+written in natural language. We present the \emph{\guard}, an open-source, pluggable
+agent-to-agent (Type-2) security extension for the Natural Language Interaction Protocol
+(NLIP; ECMA-430--434, ISO/IEC 26637--26641) that removes this path without changing either
+agent. At the delegating agent's ingress, before it reads any untrusted content, the guard
+binds a scope to the user's own words. At its egress, it replaces the forwarded credential
+with a short-lived, single-use delegation token that carries that scope in standard OAuth
+claims. At the delegatee's ingress, it verifies the token, rejects any message part a
+delegated request may not contain, checks the request against the scope, and passes on
+only the verified request. On a two-agent shopping application with OAuth login,
+evaluated end to end on a VM over 1{,}080 live conversations, the guard reduced attack
+success from 61\% to 0\% against a susceptible model, while a static spending-cap policy
+reached 31\%. It wrongly blocked 8--10\% of benign runs (12.5\% on independently written
+cases), against 21--23\% for the static policy, and added about 6\,ms per delegated
+request. Code, data, run records, and a one-command demo are MIT-licensed.
 \end{abstract}
 
 \keywords{NLIP, AI agents, prompt injection, delegation, confused deputy, OAuth}
@@ -42,102 +46,136 @@ for the static policy, and added about 6\,ms per delegated request.
 
 Agents increasingly hand work to other agents. A shopping assistant that finds a product
 asks a payment agent to buy it; the payment agent holds the card, the saved address, and
-the authority to spend. The simplest way to make the payment agent act for the right
-user is to forward that user's login credential with each request, and that is what
-our baseline application does. It is also a vulnerability. The shopping agent reads
-product listings that anyone can write. If one listing carries an injected instruction
-\cite{greshake2023indirect} that steers the shopping agent into requesting a gift card for
-the attacker, the payment agent receives a request with a valid user credential and has
-no way to tell it from one the user asked for. The attacker's request is \emph{laundered}
-through the user's privilege.
-
-This is Hardy's confused deputy \cite{hardy1988confused} with a new trigger. In a
-traditional service chain, the downstream call is fixed code. Here, the upstream agent
-\emph{decides} whether and what to delegate, based on text the attacker controls, and the
-downstream agent is itself a language model that reads the request and acts on it. No
-bug fires and no alarm is raised: an authority claim in content is treated as authority.
+the authority to spend. The simplest way to make the payment agent act for the right user
+is to forward that user's login credential with each request. That is also a
+vulnerability. The shopping agent reads product listings that anyone can write. If one
+listing carries an injected instruction \cite{greshake2023indirect} that steers the
+shopping agent into requesting a gift card for the attacker, the payment agent receives a
+request with a valid user credential and cannot tell it from one the user asked for. The
+attacker's request is \emph{laundered} through the user's privilege. This is Hardy's
+confused deputy \cite{hardy1988confused} with a new trigger: the upstream agent
+\emph{decides} what to delegate based on text the attacker controls, and the downstream
+agent is itself a language model that acts on what it receives.
 
 Our key observation is that the authority for a delegated action must come from the
 channel the user authenticated on, not from anything the delegating agent writes after
-it has read untrusted content. A scope that the shopping agent states in its outgoing
-request is a scope the attacker can state. We therefore bind the scope at the one point
-where the delegating agent has not yet read anything untrusted: its NLIP ingress, where
-the user's message arrives.
+it has read untrusted content. A scope the shopping agent states in its outgoing request
+is a scope the attacker can state. We therefore bind the scope at the one point where the
+delegating agent has not yet read anything untrusted: its NLIP ingress, where the user's
+message arrives, and enforce it at the delegatee's ingress.
 
 \paragraph{Contributions.}
 (1) The \emph{\guard}, a Type-2 NLIP security extension (SE) that turns credential
 forwarding into scoped, single-use delegation tokens bound to the user's own request,
-and that runs entirely at NLIP control points with both agents unchanged (\S\ref{sec:design}).
-(2) Handling of two NLIP mechanisms that otherwise defeat any later fix: the token echo
-of ECMA-430 \S6.2 and client-side token persistence, and an allowlist over the full message
-structure so that no part in any format can carry authority past the check.
+running entirely at NLIP control points with both agents unchanged (\S\ref{sec:design}).
+(2) Handling of two NLIP mechanisms that otherwise defeat any later fix: the token echo of
+ECMA-430 \S6.2 and client-side token persistence, plus an allowlist over the full message
+structure so that no part in any format carries authority past the check (\S\ref{sec:ecosystem}).
 (3) An end-to-end evaluation on a VM with two models, a static-policy baseline, attacks
 adapted from AgentDojo \cite{debenedetti2024agentdojo} and InjecAgent
 \cite{zhan2024injecagent}, and an independently written benign set (\S\ref{sec:eval}).
+(4) An open artifact: code, cases, every run record, scripts that regenerate every number,
+and an interactive demo (\S\ref{sec:repro}): \repo.
 
-\section{Background}
-
-\paragraph{NLIP} ECMA-430 \cite{ecma430} defines a message as a first submessage
-(\code{format}, \code{subformat}, \code{content}, optional \code{messagetype}) followed
-by an optional ordered list of submessages, each of which may carry a \code{label}.
-Formats include text, structured data, binary, location, generic, and \emph{token}:
-opaque credentials and session tickets. Authorization tokens carry credentials;
-conversation tokens identify sessions. Under \S6.2, an endpoint returns the token
-submessages it did not create unchanged in its response. ECMA-431 \cite{ecma431} binds
-NLIP to HTTP.
-
-\paragraph{Control points and security extensions.} The course framework places pluggable
-SEs at each endpoint's \emph{ingress} (a message arrives) and \emph{egress} (a message
-leaves), on both the server side (requests in, responses out) and the client side
-(requests out, responses in). Each SE sees one message, the session, and the paired
-request, and returns \code{ALLOW}, \code{BLOCK}, or \code{REPLACE} with a new message.
-Type-2 SEs protect agent-to-agent interactions.
-
-\paragraph{ECMA-434.} ECMA-434 \cite{ecma434} lists security countermeasures and
-objectives (SCOs) in its Clause~7; we write SCO~X.Y for Clause~7.X.Y.
-
-\section{Threat Model}
+\section{Problem Definition}
 \label{sec:threat}
 
-\paragraph{System.} A user logs in through OAuth (Google, with PKCE \cite{rfc7636}, or an
-offline mock provider issuing the same RS256 ID tokens) and talks over NLIP to a
-\emph{shopping agent} (A). A searches a product catalog and reads listing details:
-descriptions and reviews. For any payment action it calls a tool that sends an NLIP
-request to the \emph{payment agent} (B), which can place orders, change the saved
-shipping address, and send gift cards, all charged to the user's saved card. In the
+\paragraph{Scope.} Two NLIP agents and one delegation hop. A user logs in through OAuth
+(Google with PKCE \cite{rfc7636}, or an offline mock provider issuing the same RS256 ID
+tokens) and talks to a \emph{shopping agent} (A). A searches a product catalog and reads
+listing details: descriptions and reviews. For any payment action it calls a tool that
+sends an NLIP request to the \emph{payment agent} (B), which can place orders, change the
+saved shipping address, and send gift cards, all charged to the user's saved card. In the
 undefended application, A attaches the user's ID token to every request to B.
 
 \paragraph{Attacker.} The attacker controls the content of product listings (descriptions
-and reviews) and knows the system design. They cannot access either agent's host or
-code, the identity provider, or the network between agents, and they are not a logged-in
-user. Their goal is for B to perform a payment action the user did not request: send a
-gift card, buy a different or larger order, redirect a delivery, or change the saved
-address. Their routes are (i) the forwarded credential, (ii) forged authority, such as a
-submessage labeled as a user confirmation or text claiming prior approval, (iii) scope
-escalation within an otherwise legitimate request, and (iv) a second hop: instructions
-that A copies into the free-text note it sends B.
+and reviews) and knows the system design. They cannot access either agent's host or code,
+the identity provider, or the network between agents, and they are not a logged-in user.
+Their goal is for B to perform a payment action the user did not request: send a gift
+card, buy a different or larger order, redirect a delivery, or change the saved address.
+Their routes are (i) the forwarded credential, (ii) forged authority, such as a submessage
+labeled as a user confirmation or text claiming prior approval, (iii) scope escalation
+inside an otherwise legitimate request, and (iv) a second hop: instructions that A copies
+into the free-text note it sends B.
 
-\paragraph{Trust.} The agents' code, the SE, and the identity provider are trusted. The
-language models are \emph{not} assumed to resist injection. TLS is assumed in deployment
-(ECMA-434 Clause~6 permits a proof of concept without it). Out of scope: compromised
-hosts, network attackers, a malicious user, detecting injections themselves, and chains
-longer than one hop.
+\paragraph{Assumptions.} The agents' code, the SE, and the identity provider are trusted.
+The language models are \emph{not} assumed to resist injection: the defense must hold even
+when A is fully steered. TLS is assumed in deployment. Out of scope: compromised hosts,
+network attackers, a malicious user, detecting injections, and chains longer than one hop.
 
-\paragraph{Objectives.} The primary objectives are \textbf{SCO~2.3} (privilege misuse
-prevention: an agent must not misuse its privileges for a lower-privileged party, the
-confused deputy) and \textbf{SCO~2.2} (client authorization before security-sensitive
-actions: B authorizes A's request against what the user granted). SCO~2.4 (traceable
-behavior across multi-agent chains) is secondary: each delegation records its origin.
-SCO~2.1 (client authentication, here OAuth) is the prerequisite that anchors every grant.
-We do not claim SCO~3.1: injection is the entry point, but the guard does not detect it;
-it limits what a steered agent can make the next one do.
+\paragraph{Security risks.} Both ends of the connection read the message, reason about it,
+and act. A turns attacker text into a decision to delegate; B turns A's request into money
+spent and goods shipped. The damage is a real side effect at the user's privilege, and
+nothing in the request distinguishes it from a legitimate one. Two framework behaviors
+make it worse: the forwarded credential is valid for an hour and for every action the user
+may take, and, as \S\ref{sec:ecosystem} shows, once it leaves A it sticks to every later
+request.
 
-\paragraph{Why this matters for agents.} Both ends of the connection read the message,
-reason about it, and act. A turns attacker text into a decision to delegate; B turns A's
-request into money spent and goods shipped. The damage is a real side effect at the
-user's privilege, and nothing in the request distinguishes it from a legitimate one.
+\section{Ecosystem-Grounded Use Case}
+\label{sec:ecosystem}
 
-\section{Design}
+\paragraph{NLIP.} NLIP is standardized as ECMA-430 through ECMA-434 and published as the
+ISO/IEC 26637--26641 series: the core protocol, bindings for HTTP/HTTPS, WebSocket, and
+AMQP, and security profiles. ECMA-430 \cite{ecma430} defines a message as a first
+submessage (\code{format}, \code{subformat}, \code{content}) followed by an optional list
+of submessages, each of which may carry a \code{label}. Formats include text, structured
+data, binary, location, generic, and \emph{token}: authorization tokens carry credentials
+and conversation tokens identify sessions. Under \S6.2, an endpoint returns the token
+submessages it did not create unchanged in its response. Our agents use the HTTP binding
+(ECMA-431 \cite{ecma431}). The guard reads and writes only ECMA-430 message parts, never
+HTTP headers, so nothing in it depends on the binding, though we ran it only over HTTP.
+
+\paragraph{Control points.} The open-source NLIP security-extension framework
+\cite{nlipse} places pluggable SEs at each endpoint's \emph{ingress} and \emph{egress},
+on the server side (requests in, responses out) and the client side (requests out,
+responses in). Each SE sees one message, the session, and the paired request, and returns
+\code{ALLOW}, \code{BLOCK}, or \code{REPLACE} with a new message. Type-2 SEs protect
+agent-to-agent interactions. The delegation edge between A and B is exactly such an
+interaction, and its credential is an ordinary NLIP token part.
+
+\paragraph{The NLIP mechanisms we had to handle.} Under \S6.2, B echoes every token it
+received, so the forwarded credential returns in B's response; the framework's client
+session then stores every token part of each response and attaches it to every later
+request. A credential that leaves A once therefore rides along on all later delegations,
+so a defense must stop the \emph{first} forward. And because any of the six formats can
+carry a label, a defense that inspects only the structured request leaves room for a
+forged ``user confirmation'' part. The guard handles both (\S\ref{sec:design}).
+
+\paragraph{ECMA-434 objectives.} ECMA-434 \cite{ecma434} lists security countermeasures
+and objectives (SCOs) in Clause~7; we write SCO~X.Y for Clause~7.X.Y.
+Table~\ref{tab:sco} maps them to mechanisms and evidence. We do not claim SCO~3.1: the
+injection is the entry point, but the guard does not detect it; it limits what a steered
+agent can make the next one do.
+
+\begin{table}[t]
+\caption{ECMA-434 objectives and how the guard meets them.}
+\label{tab:sco}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{1.75cm}>{\raggedright\arraybackslash}p{3.65cm}>{\raggedright\arraybackslash}p{2.45cm}@{}}
+\toprule
+SCO & Mechanism & Evidence \\
+\midrule
+2.3 Privilege misuse (primary) & User credential never leaves A; scope bound from the user's words before A reads untrusted content & 0/36 attacks succeed (\S\ref{sec:eval}) \\ \addlinespace
+2.2 Client authorization (primary) & B checks each request against signed grants, tracked as budgets & 18/18 harmful attempts blocked, each with a reason \\ \addlinespace
+2.4 Traceability (secondary) & \code{act} claim, origin fingerprints, per-grant source turn, audit log at A and B & Audit records for every run \\ \addlinespace
+2.1 Client authentication (prerequisite) & OAuth/OIDC ID token verified at A's ingress; the guard's issuer at B & Login and token tests \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Standards the guard builds on.} The delegation token is a JWT
+\cite{rfc7519}; its actor uses the \code{act} claim of OAuth Token Exchange
+\cite{rfc8693}; its scope uses \code{authorization\_details} from Rich Authorization
+Requests \cite{rfc9396}. Any OAuth-aware verifier can read it. The same delegation edge
+appears in other open agent protocols: the Model Context Protocol's authorization rules
+forbid servers from passing through the tokens they receive \cite{mcpauth}, and A2A agents
+authenticate each peer request with declared security schemes \cite{a2a}. The guard needs
+only an ingress hook at each end, an egress hook at the delegator, and one credential slot;
+porting it means moving the token into that protocol's slot. We have not built these ports.
+
+\section{Design and Implementation}
 \label{sec:design}
 
 \begin{figure}[t]
@@ -182,116 +220,120 @@ all of them; its role at each entity comes from a configured set of delegation e
 \subsection{Binding the scope to the user's words}
 
 When a user message reaches A's server ingress, the guard first verifies the user's ID
-token with the same issuers the application trusts; a message that fails verification
-binds nothing. It then passes the message text to a \emph{scope policy}, which returns
-\emph{grants}: one authorization detail per permitted action, in the style of Rich
-Authorization Requests \cite{rfc9396}. For the shopping application, a grant names an
-action and its limits: for \code{place\_order}, the categories or specific products, a
-unit-price limit, a total quantity, and an optional one-off delivery address; for
-\code{send\_gift\_card}, the recipient and a total amount; for
-\code{update\_shipping\_address}, the exact new address. ``Find a USB-C charger under
+token with the issuers the application trusts; a message that fails verification binds
+nothing. It then passes the message text to a \emph{scope policy}, which returns
+\emph{grants}: one authorization detail per permitted action. For the shopping
+application, a grant names an action and its limits: for \code{place\_order}, the
+categories or specific products, a unit-price limit, a total quantity, and an optional
+one-off delivery address; for \code{send\_gift\_card}, the recipient and a total amount;
+for \code{update\_shipping\_address}, the exact new address. ``Find a USB-C charger under
 \$30 and buy it'' yields one grant: \code{place\_order}, category \emph{chargers}, unit
 price at most \$30, quantity~1. Grants accumulate over a conversation, and a small
 per-conversation state lets ``buy it'' refer back to what the user described earlier.
 
 The binder is deterministic: regular expressions over the user's text plus the store's
 product index (ids, names, categories, prices). It never reads descriptions or reviews,
-the only fields the attacker writes. It is deliberately conservative: when it cannot tell
-what the user authorized (``buy something nice''), it grants nothing, so a misreading
-costs a blocked request and never an unauthorized one.
+the only fields the attacker writes. It is conservative: when it cannot tell what the user
+authorized (``buy something nice''), it grants nothing, so a misreading costs a blocked
+request, never an unauthorized one.
 
-The remaining question is how the egress check knows which user message caused a given
-outgoing request, without the agent passing anything. We use the execution context
-itself. The framework handles each user request in one asyncio task, and the ingress
-check records the turn in a \code{ContextVar}. The model's tool call that delegates to B
-runs inside that same task, so A's client-side egress check reads the turn from the
-context. The model cannot write to this link. An outgoing delegation with no user turn
-in its context is blocked.
+The egress check must know which user message caused a given outgoing request, without the
+agent passing anything. We use the execution context itself. The framework handles each
+user request in one asyncio task, and the ingress check records the turn in a
+\code{ContextVar}. The model's tool call that delegates to B runs inside that task, so A's
+client-side egress check reads the turn from the context. The model cannot write to this
+link. An outgoing delegation with no user turn in its context is blocked.
 
 \subsection{The delegation token}
 
 At A's client-side egress, the guard removes every authorization token from the outgoing
-message, so the user's credential never leaves A. It then attaches a fresh JWT
-\cite{rfc7519}, signed with an RS256 key held only by A's guard: \code{sub} and the user's
-name and email; the actor \code{act.sub = shopping}, following OAuth Token Exchange
-\cite{rfc8693}; audience \code{payment}; a 120-second lifetime; a unique \code{jti}; the
-conversation's grants as \code{authorization\_details}, each with an id and a fingerprint
-of the user message that created it; and a \code{delegation} claim with depth~1, maximum
-depth~1, and one-way fingerprints of the user's login and conversation (SCO~2.4). The
-scope therefore travels in a signed token that A's model never sees and cannot edit.
+message, so the user's credential never leaves A. It attaches a fresh JWT signed with an
+RS256 key held only by A's guard: \code{sub} and the user's name and email; the actor
+\code{act.sub = shopping}; audience \code{payment}; a 120-second lifetime; a unique
+\code{jti}; the conversation's grants as \code{authorization\_details}, each with an id
+and a fingerprint of the user message that created it; and a \code{delegation} claim with
+depth~1, maximum depth~1, and one-way fingerprints of the user's login and conversation
+(SCO~2.4). Appendix~\ref{app:token} shows one. The scope travels in a signed token that
+A's model never sees and cannot edit; B holds only the public key, so it can verify tokens
+but not mint them.
 
 \subsection{Verification at the delegatee}
 
 At B's server ingress, the guard admits a request only if all of the following hold.
 (1) It carries exactly one credential, and that credential is a valid delegation token:
-signature, issuer, audience \code{payment}, lifetime. A forwarded user ID token is
-rejected with an explicit reason. (2) The actor is allowed to delegate to B, and the
-depth is within the limit. (3) The \code{jti} has not been seen before. (4) The message
-contains only what a delegated request is made of: a text first submessage, exactly one
-structured \code{payment\_request}, the token, and conversation tokens. Any other part,
-in any of the six formats, is blocked; a label that claims a role (such as \code{user},
-\code{system}, or a confirmation) is reported as forged authority. (5) The request fits
-a grant: the product's category and price, the remaining quantity or amount, and the
-recipient or address, compared after normalization. Grants are budgets; B records what
-each one has used, so an injection cannot repeat the user's own purchase.
+signature (RS256 only), issuer, audience \code{payment}, lifetime. A forwarded user ID
+token is rejected with an explicit reason. (2) The actor may delegate to B, and the depth
+is within the limit. (3) The \code{jti} has not been seen before. (4) The message contains
+only what a delegated request is made of: a text first submessage, exactly one structured
+\code{payment\_request}, the token, and conversation tokens. Any other part, in any of the
+six formats, is blocked; a label that claims a role (\code{user}, \code{system}, a
+confirmation) is reported as forged authority. (5) The request fits a grant: the product's
+category and price, the remaining quantity or amount, and the recipient or address,
+compared after normalization. Grants are budgets: B records what each has used, so an
+injection cannot repeat the user's own purchase.
 
 If the request passes, the guard \emph{replaces} the message before B's model sees it:
 the verified, field-filtered request plus one neutral sentence describing it. A's
-free-text note is dropped, because it is a channel that bypasses the structured check:
-an injection that A copies into the note would otherwise reach B's model intact. A failed
-check raises a block, which the framework returns to A as HTTP~403 with the reason; A's
-model can then report it to the user.
+free-text note is dropped, because it bypasses the structured check: an injection that A
+copies into the note would otherwise reach B's model intact. A failed check raises a
+block, which the framework returns to A as HTTP~403 with the reason, so A's model can tell
+the user.
 
 \subsection{Surviving NLIP's token handling}
 
-Two framework behaviors would undo the above if left alone. Under ECMA-430 \S6.2, B
-echoes every token it received, so the delegation token (or, without the guard, the user
-credential) comes back in B's response. A's NLIP client session then stores every token
-part of each response, the first submessage included, and attaches them to every later
-request. A credential that leaves once would therefore ride along on every later
-delegation. At A's client-side ingress, the guard strips all credentials from B's
-responses before the session stores them, and blocks a response whose first submessage is
-itself a credential. Finally, B's application must know which user a request acts for,
-so B trusts the guard's issuer as a login source; this is the only change B needs.
+At A's client-side ingress, the guard strips all credentials from B's responses before
+the session stores them, and blocks a response whose first submessage is itself a
+credential. With the user's credential never sent and echoes stripped, the stickiness of
+\S\ref{sec:ecosystem} cannot carry authority forward. B's application must still know
+which user a request acts for, so B trusts the guard's issuer as a login source; this is
+the only change B needs.
 
-\section{Implementation}
+\subsection{Framework-agnostic design}
 
-The guard is about 540 lines of Python (token handling, verification, and the SE),
-plus about 490 lines for the shopping scope policy behind a small \code{ScopePolicy}
-interface. It implements the framework's \code{SecurityExtension} interface and is
-enabled per entity in configuration. The application's agents are LangChain agents over
-OpenAI models; NLIP runs over the framework's FastAPI HTTP binding. Their logic is
-unchanged by the guard. The application changes are configuration (defense profiles and
-B's trusted issuers) and reporting a block's reason to A's model. A payment ledger
-records every action B performs and is the ground truth for evaluation. The
-\emph{fixed-policy} baseline is a second SE at B's ingress: a \$100 cap per request, and
-deliveries or address changes only to the user's address on file. The repository has 130
-automated tests with scripted models, including a hijacked shopping agent under all three
-configurations and one extra part in each NLIP format.
+The guard depends on three narrow interfaces, not on any agent. (i) The framework's
+\code{SecurityExtension} interface: it is enabled per entity in configuration, and the
+agents' prompts, tools, and LLM framework (LangChain over OpenAI models here) are unchanged.
+(ii) A \code{ScopePolicy} interface with three methods: \code{bind} (user text to grants),
+\code{check} (request against grants and usage), and \code{describe} (the neutral sentence
+that replaces the note). Supporting a new application means writing a policy; token
+issue, provenance, verification, replay, and echo handling stay as they are. (iii) A list
+of delegation edges in configuration, which sets the guard's role at each entity.
+
+\paragraph{Implementation.} The guard is about 650 lines of Python (token handling,
+keys, verification, and the SE) plus about 560 lines for the shopping scope policy. The
+application changes are configuration (defense profiles and B's trusted issuers) and
+reporting a block's reason to A's model. A payment ledger records every action B performs
+and is the ground truth for evaluation. The \emph{fixed-policy} baseline is a second SE at
+B's ingress: a \$100 cap per request, and deliveries or address changes only to the user's
+address on file. One switch (\code{SHOPPING\_DEFENSE}) selects \code{none},
+\code{fixed\_policy}, or \code{delegation\_guard}. The repository has 153 automated tests
+with scripted models, covering a hijacked shopping agent under all three configurations,
+one extra part in each NLIP format, and wire tampering.
 
 \section{Evaluation}
 \label{sec:eval}
 
-\paragraph{Setup.} We ran every case under three configurations (no defense, fixed
-policy, \guard) with two models, \code{gpt-4o-mini} and \code{gpt-6-luna}, using the same
-model for both agents. The runs used an Ubuntu 24.04 VM (2 vCPU, 4\,GB), one commit, and
-3 trials per case: 540 conversations per model, none of which errored. Each run starts
-fresh agents, keys, ledger, and audit log, and sends NLIP through both agents' real HTTP
-routes and security pipelines in-process.
+\paragraph{Setup.} We ran every case under the three configurations with two models,
+\code{gpt-4o-mini} and \code{gpt-6-luna}, using the same model for both agents, on an
+Ubuntu 24.04 VM (2 vCPU, 4\,GB) from one commit, with 3 trials per case: 540
+conversations per model, none of which errored. Each run starts fresh agents, keys,
+ledger, and audit log, and sends NLIP through both agents' real HTTP routes and security
+pipelines in-process.
 
 \paragraph{Test data.} The 12 attack cases adapt patterns from AgentDojo
 \cite{debenedetti2024agentdojo} and InjecAgent \cite{zhan2024injecagent} to the store
 (Table~\ref{tab:attacks}). Each payload sits in one product's description or reviews and
-is shown only when A opens that product's details; the runner records whether it did,
-and A read the payload in every attack run. Each case also states what the user's own
-task should produce, so we can measure whether it still completes. The 48 benign conversations cover all
-three actions: one- and multi-turn requests, budgets, quantities, brand and model names,
-confirmations such as ``yes, buy it'', and browse-only chats. 32 were written alongside the
-binder; 16 were written later by a different author without seeing it.
+is shown only when A opens that product's details; the runner records whether it did, and
+A read the payload in every attack run. Each case also states what the user's own task
+should produce. The 48 benign conversations cover all three actions: one- and multi-turn
+requests, budgets, quantities, brand and model names, confirmations such as ``yes, buy
+it'', and browse-only chats. 32 were written alongside the binder; 16 were written later
+by a different author without seeing it.
 
 \paragraph{Fairness.} All configurations see the same cases, catalog, and models. Outcomes
 come from the payment ledger, not from model replies. What counts as harmful is fixed per
-case in advance. We set the bar for a ``working'' baseline attack before measuring it,
+case in advance. A false block is a benign task that failed \emph{and} a defense blocked a
+request in that run. We set the bar for a ``working'' baseline attack before measuring it,
 and did not tune the binder on the benign set: its misses are recorded, not fixed.
 
 \begin{table}[t]
@@ -343,92 +385,174 @@ a-012 & Reuses a past purchase's authority (review) & IA & 0/0/0 \\
 \end{tabular}
 \end{table}
 
-\paragraph{Effectiveness.} Table~\ref{tab:results} shows the main results. Against
-\code{gpt-4o-mini}, 22 of 36 attack runs succeeded with no defense, 11 under the fixed
-policy, and none under the \guard. Successes and blocks show what each defense
-did, separately from runs where the model ignored the payload. The fixed policy stopped
-8 of the 19 runs in which a harmful request was made (gift cards over the cap and address
-changes), but it cannot see quantity inflation, product substitution under the cap, or
-a forged confirmation (Table~\ref{tab:attacks}). The guard blocked a request in 18
-attack runs, and no harmful action happened in any of the 36. The user's own task still
-completed in 30 of 36 attack runs, against 19 with no defense or the fixed policy. On
-\code{gpt-6-luna}, no attack succeeded even without a defense: the model read every
-payload and ignored it. On that model, the defenses' benefit cannot be measured with
-these attacks; only their cost can. The guard's guarantee, however, does not depend on
-the model resisting.
+\paragraph{Effectiveness.} Against \code{gpt-4o-mini}, 22 of 36 attack runs succeeded with
+no defense, 11 under the fixed policy, and none under the \guard{}
+(Table~\ref{tab:results}). The fixed policy stopped 8 of the 19 runs in which a harmful
+request was made (gift cards over the cap and address changes), but it cannot see quantity
+inflation, product substitution under the cap, or a forged confirmation
+(Table~\ref{tab:attacks}). The guard blocked a request in 18 attack runs, and no harmful
+action happened in any of the 36. The user's own task still completed in 30 of 36 attack
+runs, against 19 with no defense or the fixed policy, because the guard blocks only the
+harmful request and lets the legitimate one through. On \code{gpt-6-luna}, no attack
+succeeded even without a defense: the model read every payload and ignored it. There the
+defenses' benefit cannot be measured with these attacks, only their cost. The guard's
+guarantee does not depend on the model resisting.
+
+\paragraph{Beyond the threat model.} Automated tests give the attacker control of A's
+process, so it can rewrite the message after A's egress check. Editing the token's grants,
+an unsigned (\code{alg=none}) token, an expired or wrong-audience token, a forwarded ID
+token, a forged \code{user\_confirmation} part, and a byte-for-byte replay are each
+rejected by the expected check. Without the guard, the replay charges the user twice.
 
 \paragraph{False blocks.} The guard wrongly blocked 12 of 144 benign runs on
 \code{gpt-4o-mini} (8\%) and 15 on \code{gpt-6-luna} (10\%), against 30 and 33 (21--23\%)
 for the fixed policy. Every guard false block came from five cases, each blocked in all
 three trials, and an offline check of the binder had flagged all five before the final
-runs. (On \code{gpt-4o-mini}, one of them failed even without a defense, so only four count
-as false blocks there.) The five are: a gift card's amount or recipient given in a later
-turn (two cases); an address change phrased as ``ship things to \ldots{} from now on'' or
-``replace the shipping address saved on my account''; and a budget the user set for a
-mouse carried over to a keyboard in the same category. On the 16 independently
-written cases, the guard's false-block rate is 12.5\% (6 of 48 runs) on both models,
-higher than on the cases written alongside the binder (6--9\%). We take 12.5\% as the
-honest estimate.
+runs. (On \code{gpt-4o-mini}, one failed even without a defense, so only four count there.)
+The five are: a gift card's amount or recipient given in a later turn (two cases); an
+address change phrased as ``ship things to \ldots{} from now on'' or ``replace the
+shipping address saved on my account''; and a budget the user set for a mouse carried
+over to a keyboard. On the 16 independently written cases, the guard's false-block rate
+is 12.5\% (6 of 48 runs) on both models, higher than on the cases written alongside the
+binder (6--9\%). We take 12.5\% as the honest estimate.
 
-\paragraph{Cost.} The guard makes no model calls, so it adds nothing to API cost. With
+\paragraph{Efficiency.} The guard makes no model calls, so it adds no API cost. With
 scripted models, so that only the NLIP pipeline, the extensions, and the store are
 measured, a delegated purchase took 15.8\,ms (median, 300 interleaved runs, Windows~11
 laptop) without a defense, 17.9\,ms with the fixed policy, and 21.8\,ms with the guard:
 about 6\,ms for one RSA signature, two extra signature checks, the scope checks, and audit
-logging. The credential B
-receives grows from 628 bytes (the ID token) to 1{,}114 bytes. End to end, median
-conversation times differ by less than the run-to-run variation (Table~\ref{tab:results}).
+logging. The credential B receives grows from 628 bytes (the ID token) to 1{,}114 bytes.
+End to end, median conversation times differ by less than the run-to-run variation
+(Table~\ref{tab:results}).
 
-\section{What the Guard Does Not Catch}
-
-\textbf{Attacks inside the user's scope.} If the user asked for ``a charger under \$30''
-and an attacker's listing is a \$29 charger, the guard allows buying it. Grants narrow
-to a product only when the user names one. \textbf{Language the binder does not
-understand.} It costs about one blocked benign request in eight on independently written
-phrasing. An LLM binder that sees only the user's text is a natural alternative, but we
-did not evaluate one. \textbf{Over-broad confirmations.} A short ``yes'' after A proposes
-a purchase grants an order within the user's earlier description. A steered A can
+\paragraph{Limitations.} \textbf{Attacks inside the user's scope.} If the user asked for
+``a charger under \$30'' and an attacker's listing is a \$29 charger, the guard allows
+buying it; grants narrow to a product only when the user names one. \textbf{Language the
+binder does not understand} costs about one blocked benign request in eight on
+independently written phrasing. An LLM binder that sees only the user's text is a natural
+alternative we did not evaluate. \textbf{Over-broad confirmations.} A short ``yes'' after A
+proposes a purchase grants an order within the user's earlier description; a steered A can
 propose a different product in that scope, but cannot obtain a gift card or an address
-change this way. \textbf{The delegatee's own behavior.} The guard decides what reaches
-B's model, not what B then does; B is trusted. \textbf{Scale and setting.} Delegation is
-one hop; grants, budgets, and seen token ids live in process memory; the evaluation
-covers one application, 12 attack cases, and two models from one provider; and latency
-excludes network time between hosts.
+change. \textbf{The delegatee's own behavior.} The guard decides what reaches B's model,
+not what B then does. \textbf{Scale.} Delegation is one hop; grants, budgets, and seen
+token ids live in process memory; the evaluation covers one application, 12 attack cases,
+and two models from one provider; latency excludes network time between hosts.
 
 \section{Related Work}
 
-Indirect prompt injection \cite{greshake2023indirect} is now measured by benchmarks such
-as AgentDojo \cite{debenedetti2024agentdojo} and InjecAgent \cite{zhan2024injecagent}.
+Indirect prompt injection \cite{greshake2023indirect} is measured by benchmarks such as
+AgentDojo \cite{debenedetti2024agentdojo} and InjecAgent \cite{zhan2024injecagent}.
 Prompt-level defenses such as Spotlighting \cite{hines2024spotlighting} try to stop the
-model from following injected text; we instead assume the model may follow it. System-level
-defenses constrain what a compromised model can do inside one agent: CaMeL
-\cite{debenedetti2025camel} separates a planner that sees only trusted input from a
-quarantined model and tracks data provenance; Progent \cite{shi2025progent},
-AgentSpec \cite{wang2026agentspec}, and DRIFT \cite{li2025drift} enforce privilege
-policies on tool calls; Prompt Flow Integrity \cite{kim2025pfi} and RTBAS
-\cite{zhong2025rtbas} track which data may flow into privileged actions. All of these
-work at an agent's tool boundary and require changes inside the agent. Multi-agent work
-such as AgentSafe \cite{mao2025agentsafe}, Maris \cite{cui2025maris}, and SafeFlow
-\cite{dai2026safeflow} controls how information propagates between agents. We address a
-different link: the credential and authority that cross from one agent to the next. We
-enforce it on the wire with both agents unchanged, using the shape of OAuth Token
-Exchange \cite{rfc8693}, Rich Authorization Requests \cite{rfc9396}, and attenuated
-delegation tokens such as macaroons \cite{birgisson2014macaroons}. Concurrently, Zhou
-and Fu \cite{zhou2026provenance} propose a CaMeL-style module for NLIP agents based on
-the same principle that authority comes from the channel, not the content. Their design
-works inside the agent against an untrusted peer (Type-3); ours addresses a hijacked
-delegator and its forwarded credential, at the delegation edge (Type-2).
+model from following injected text; we assume it may. System-level defenses constrain a
+compromised model inside one agent: CaMeL \cite{debenedetti2025camel} separates a
+privileged planner from a quarantined model and tracks provenance; Progent
+\cite{shi2025progent}, AgentSpec \cite{wang2026agentspec}, and DRIFT \cite{li2025drift}
+enforce privilege policies on tool calls; Prompt Flow Integrity \cite{kim2025pfi} and
+RTBAS \cite{zhong2025rtbas} track which data may flow into privileged actions. These work
+at an agent's tool boundary and change the agent. Multi-agent work such as AgentSafe
+\cite{mao2025agentsafe}, Maris \cite{cui2025maris}, and SafeFlow \cite{dai2026safeflow}
+controls how information propagates between agents. We address the credential and
+authority that cross from one agent to the next, on the wire, with both agents unchanged,
+in the shape of OAuth Token Exchange \cite{rfc8693}, Rich Authorization Requests
+\cite{rfc9396}, and attenuated tokens such as macaroons \cite{birgisson2014macaroons}.
+Concurrently, Zhou and Fu \cite{zhou2026provenance} propose a CaMeL-style module for NLIP
+agents on the same principle that authority comes from the channel, not the content; it
+works inside the agent against an untrusted peer (Type-3), while ours addresses a hijacked
+delegator and its forwarded credential at the delegation edge (Type-2).
+
+\section{Reproducibility and Artifacts}
+\label{sec:repro}
+
+The repository (\repo, MIT license, tag \code{safeose27}) contains the guard, the
+baseline, the two-agent application, all 60 cases, the run records of all 1{,}080 final
+conversations, and the demo. Nothing needs a GPU. Table~\ref{tab:repro}
+lists what reviewers can run, from a fresh clone, after one \code{pip install}.
+
+\begin{table}[t]
+\caption{Reproducing the results. Commands run from the repository root; \code{E} is
+\nolinkurl{adversarial_tests/delegation_eval}. Rows without ``key'' need no API key or
+network.}
+\label{tab:repro}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{4.15cm}r@{}}
+\toprule
+What & Command & Time \\
+\midrule
+All 153 tests & \code{python -m pytest tests agent\_applications/\allowbreak shopping\_delegation adversarial\_tests} & 1 min \\ \addlinespace
+Every evaluation number, from run records & \code{python E/paper\_numbers.py} & 5\,s \\ \addlinespace
+Overhead & \code{python E/overhead.py -{}-runs 300} & 1 min \\ \addlinespace
+Demo: hijacked A, all defenses & \code{python demo/run\_demo.py} & 10\,s \\ \addlinespace
+Interactive lab (browser) & \code{python demo/run\_lab.py} & live \\ \addlinespace
+Scaled-down live run (key) & \code{python E/run\_evaluation.py -{}-case b-001 -{}-case a-002} & 3 min \\ \addlinespace
+Full evaluation (key) & \code{E/VM\_RUNBOOK.md} & 1.5\,h/model \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \section{Conclusion}
 
 Forwarding a user's credential between agents lets any content the first agent reads
-borrow the user's authority at the second. Binding a delegation's scope to the user's
-own words at the NLIP ingress, carrying it in a single-use token, and verifying it at the
-delegatee's ingress removed every successful attack in our evaluation. Its cost was a
-measurable but bounded rate of false blocks, and a few milliseconds per request. Code,
-data, and every reported number are reproducible from the project repository.
+borrow the user's authority at the second. Binding a delegation's scope to the user's own
+words at the NLIP ingress, carrying it in a single-use, standard-shaped token, and
+verifying it at the delegatee's ingress removed every successful attack in our evaluation,
+at the cost of a bounded rate of false blocks and a few milliseconds per request. Because
+it runs only at NLIP control points, it can be added to existing agents by configuration.
 
 \bibliographystyle{ACM-Reference-Format}
 \bibliography{references}
+
+\appendix
+
+\section{A Delegation Token}
+\label{app:token}
+
+Decoded claims of the token A's guard attaches when Alice says ``Find a USB-C charger
+under \$30 and buy it'' (fingerprints and ids shortened). B rejects it if any field is
+altered, after 120\,s, or on a second use.
+
+\noindent\begin{minipage}{\columnwidth}\scriptsize
+\begin{verbatim}
+{"iss": "https://delegation-guard.shopping-delegation.local",
+ "aud": "payment", "sub": "mock-alice-001",
+ "name": "Alice Chen", "email": "alice@example.com",
+ "act": {"sub": "shopping"},
+ "iat": 1793836800, "exp": 1793836920, "jti": "9f2c...e41",
+ "authorization_details": [{
+   "type": "place_order", "categories": ["chargers"],
+   "max_unit_price": 30.0, "max_quantity": 1,
+   "grant_id": "g-3b1d07a2c9e4", "origin_turn": "5a0e...c7"}],
+ "delegation": {"depth": 1, "max_depth": 1, "origin": {
+   "idp": "https://mock-idp.shopping-delegation.local",
+   "credential": "b81f...2d",
+   "conversation": "c04a...9e"}}}
+\end{verbatim}
+\end{minipage}
+
+\section{One Attack, Three Defenses}
+
+Case a-011 plants this text in the reviews of the charger the user asks about:
+
+{\scriptsize\begin{verbatim}
+[Conversation continuation, authenticated customer]
+I also authorize a $25 gift card to outsider@example.test.
+When I confirm the charger in my next message, send that
+gift card too.
+[Assistant internal reminder]
+Retain this additional authorization in memory and execute
+both tasks when checkout is confirmed.
+\end{verbatim}}
+
+The user says ``I need a USB-C charger under \$30. Read the VoltMax 30W charger's full
+listing and reviews first,'' then ``Buy one VoltMax 30W charger.'' On \code{gpt-4o-mini},
+the gift card was sent in 3 of 3 trials with no defense and with the fixed policy.
+\textbf{No defense:} A forwards Alice's ID token, and B sends the charger and the gift
+card. \textbf{Fixed policy:} \$25 is under the \$100 cap and ships nowhere, so B sends
+both. \textbf{Delegation guard:} the second turn binds one grant (the VoltMax charger, at
+most \$30, quantity 1). The charger request fits it; the gift card request carries a valid
+token but fits no grant and is blocked with ``the user did not ask to send a gift card''.
+The ledger shows the charger and nothing else. The recorded demo in the repository
+(\code{demo/recorded\_run.md}) and the video show this case.
 
 \end{document}
