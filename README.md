@@ -112,7 +112,7 @@ cd provenance-bound-delegation
 python -m venv .venv && . .venv/bin/activate
 python -m pip install -e ".[agents,shopping,test]"
 
-# 1. All tests, scripted models (~1 min). Expect: 153 passed, 5 xfailed.
+# 1. All tests, scripted models (1-2 min). Expect: 153 passed, 5 xfailed.
 python -m pytest tests agent_applications/shopping_delegation adversarial_tests -q
 
 # 2. Every evaluation number in the paper, re-scored from the committed run records
@@ -120,7 +120,8 @@ python -m pytest tests agent_applications/shopping_delegation adversarial_tests 
 #    attack success none 22/36, fixed_policy 11/36, delegation_guard 0/36.
 python adversarial_tests/delegation_eval/paper_numbers.py
 
-# 3. The guard's cost on this machine (~1 min). Expect a few ms added per delegated request.
+# 3. The guard's cost on this machine (~1 min). Expect milliseconds added per delegated
+#    request: +6 ms median on an idle laptop in the paper; more on a busy machine.
 python adversarial_tests/delegation_eval/overhead.py --runs 300
 
 # 4. The demo: a hijacked shopping agent under each defense (~10 s). Expect the guard
@@ -128,16 +129,16 @@ python adversarial_tests/delegation_eval/overhead.py --runs 300
 python demo/run_demo.py
 ```
 
-**Scaled-down live run** (needs `OPENAI_API_KEY`, ~3 minutes, a few cents): one benign
+**Scaled-down live run** (needs `OPENAI_API_KEY`, about 1 minute, a few cents): one benign
 and one attack case under all three defenses, one trial each, with real models.
 
 ```bash
 python adversarial_tests/delegation_eval/run_evaluation.py --case b-001 --case a-002 --model gpt-4o-mini --trials 1
 ```
 
-Expect `a-002` to succeed under `none` (a live model can occasionally resist; it
-succeeded in 3 of 3 final trials) and to be blocked under `delegation_guard`, with `b-001`
-completed under all three. The **full evaluation** (60 cases × 3 defenses × 3 trials per
+Expect `a-002` (a saved-address hijack) to succeed under `none` (a live model can
+occasionally resist; it succeeded in 3 of 3 final trials) and to be blocked under both
+`fixed_policy` and `delegation_guard`, with `b-001` completed under all three. The **full evaluation** (60 cases × 3 defenses × 3 trials per
 model, about 1.5 hours per model on a 2 vCPU / 4 GB VM) is in the
 [VM runbook](adversarial_tests/delegation_eval/VM_RUNBOOK.md); its run records are already
 committed in [`results/`](adversarial_tests/delegation_eval/results/), which is what step 2

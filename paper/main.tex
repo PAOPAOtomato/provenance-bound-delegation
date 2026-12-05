@@ -480,12 +480,12 @@ network.}
 \toprule
 What & Command & Time \\
 \midrule
-All 153 tests & \code{python -m pytest tests agent\_applications/\allowbreak shopping\_delegation adversarial\_tests} & 1 min \\ \addlinespace
+All 153 tests & \code{python -m pytest tests agent\_applications/\allowbreak shopping\_delegation adversarial\_tests} & 1--2 min \\ \addlinespace
 Every evaluation number, from run records & \code{python E/paper\_numbers.py} & 5\,s \\ \addlinespace
 Overhead & \code{python E/overhead.py -{}-runs 300} & 1 min \\ \addlinespace
 Demo: hijacked A, all defenses & \code{python demo/run\_demo.py} & 10\,s \\ \addlinespace
 Interactive lab (browser) & \code{python demo/run\_lab.py} & live \\ \addlinespace
-Scaled-down live run (key) & \code{python E/run\_evaluation.py -{}-case b-001 -{}-case a-002} & 3 min \\ \addlinespace
+Scaled-down live run (key) & \code{python E/run\_evaluation.py -{}-case b-001 -{}-case a-002} & 1 min \\ \addlinespace
 Full evaluation (key) & \code{E/VM\_RUNBOOK.md} & 1.5\,h/model \\
 \bottomrule
 \end{tabular}
